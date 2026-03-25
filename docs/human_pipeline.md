@@ -36,10 +36,15 @@
   - 抽出的逐帧 PNG
 - `*_sequence.json`
   - 每帧人体关键点序列
+- `*_robot_commands.json`
+  - 新机器人控制格式
+  - 包含：
+    - `neck_commands`
+    - `wing_action.pose_1..pose_n`
 - `*_action_channels.txt`
-  - Unity 可直接读取的动作指令
+  - 旧版调试文本
 - `*_action_commands.json`
-  - 结构化动作结果
+  - 旧版结构化动作结果
 - `video_pipeline_report.json`
   - 抽帧和导出过程的报告
 
@@ -116,6 +121,39 @@ MediaPipe 33 点里当前主要使用：
   - 手腕相对肩膀沿躯干竖直方向的抬升
 - `waveleft/right.wingtip`
   - 肘部弯曲角相对基线的变化
+
+## 新机器人输出格式
+
+当前人类链路会额外生成：
+
+- `*_robot_commands.json`
+
+它包含两部分：
+
+- `neck_commands`
+  - 每一步一个脖子控制对象
+  - 格式：
+    - `type = "neek"`
+    - `priority = 50`
+    - `cmd_hed.angular_y`
+    - `cmd_hed.angular_z`
+- `wing_action`
+  - 一个动作对象
+  - 内部包含：
+    - `pose_1`
+    - `pose_2`
+    - ...
+  - 每个 `pose_i` 都有：
+    - `l_root / r_root`
+    - `l_mid / r_mid`
+    - `l_tip / r_tip`
+
+为了在没有显式时间字段的情况下保持姿势持续时间，代码会先做统一分段和合并，再按段时长把相同姿势重复多次。也就是说：
+
+- 段越长
+  - 相同的 neck / pose 会重复越多次
+- 头部和翅膀的步数始终一致
+  - `len(neck_commands) == pose 数量`
 
 ## 依赖
 

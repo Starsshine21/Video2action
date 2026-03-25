@@ -92,6 +92,22 @@ class ActionCommandMapperConfig:
     playful_hand_asym_gain: float = 26.0
     playful_wingtip_activity_gain: float = 12.0
     playful_wingtip_asym_gain: float = 8.0
+    robot_neck_priority: int = 50
+    robot_wing_priority: int = 99
+    robot_neck_y_min: float = -30.0
+    robot_neck_y_max: float = 60.0
+    robot_neck_z_min: float = 0.0
+    robot_neck_z_max: float = 180.0
+    robot_neck_z_zero: float = 90.0
+    robot_neck_y_gain: float = 2.0
+    robot_neck_z_gain: float = 2.0
+    robot_wing_root_min: float = -11.0
+    robot_wing_root_max: float = 11.0
+    robot_wing_mid_min: float = -9.3
+    robot_wing_mid_max: float = 17.0
+    robot_wing_tip_min: float = -19.5
+    robot_wing_tip_max: float = 20.0
+    robot_repeat_unit_seconds: float = 0.5
 
 
 @dataclass
@@ -307,6 +323,7 @@ class ActionCommandMapper:
         )
 
         segments = self._segment_frames(command_frames, fps=fps)
+        unified_segments = self._segment_frames_unified(command_frames, fps=fps)
         channel_lines = self._segments_to_lines(segments)
         channel_lines["wait"] = ""
         parser_ready = "\n".join(
@@ -331,8 +348,13 @@ class ActionCommandMapper:
             "navigation": asdict(navigation),
             "frames": [asdict(frame) for frame in command_frames],
             "segments": segments,
+            "unified_segments": unified_segments,
             "channels": channel_lines,
             "parser_ready_text": parser_ready,
+            "robot_motion": self._build_robot_motion_export(
+                unified_segments,
+                source_name=sequence.get("name", "sequence"),
+            ),
         }
 
     def export_file(self, input_path: str | Path, output_dir: str | Path, *, loader: str = "json") -> dict[str, Any]:
@@ -355,6 +377,10 @@ class ActionCommandMapper:
         txt_path = out_dir / f"{prefix}_action_channels.txt"
         json_path.write_text(json.dumps(exported, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
         txt_path.write_text(exported["parser_ready_text"], encoding="utf-8")
+        robot_motion = exported.get("robot_motion")
+        if isinstance(robot_motion, dict):
+            robot_json_path = out_dir / f"{prefix}_robot_commands.json"
+            robot_json_path.write_text(json.dumps(robot_motion, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
 
     def _compute_baselines(
         self,
@@ -1206,6 +1232,233 @@ class ActionCommandMapper:
             )
 
         return {channel: self._merge_segments(items) for channel, items in raw_segments.items()}
+
+    def _segment_frames_unified(self, command_frames: list[CommandFrame], *, fps: float) -> list[dict[str, Any]]:
+        segment_size = max(1, round(self.config.segment_duration * fps))
+        raw_segments: list[dict[str, Any]] = []
+        for start in range(0, len(command_frames), segment_size):
+            chunk = command_frames[start : start + segment_size]
+            duration = len(chunk) / fps
+            raw_segments.append(
+                {
+                    "look_h": self._avg(chunk, "look_h"),
+                    "look_v": self._avg(chunk, "look_v"),
+                    "look_tilt": self._avg(chunk, "look_tilt"),
+                    "left_h": self._avg(chunk, "left_h"),
+                    "left_v": self._avg(chunk, "left_v"),
+                    "left_wingtip": self._avg(chunk, "left_wingtip"),
+                    "right_h": self._avg(chunk, "right_h"),
+                    "right_v": self._avg(chunk, "right_v"),
+                    "right_wingtip": self._avg(chunk, "right_wingtip"),
+                    "duration": duration,
+                }
+            )
+        return self._merge_unified_segments(raw_segments)
+
+    def _merge_unified_segments(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not items:
+            return []
+        merged: list[dict[str, Any]] = [items[0].copy()]
+        for current in items[1:]:
+            last = merged[-1]
+            if self._unified_segments_close(last, current):
+                total_duration = last["duration"] + current["duration"]
+                weight_last = last["duration"] / total_duration
+                weight_current = current["duration"] / total_duration
+                for key in [
+                    "look_h",
+                    "look_v",
+                    "look_tilt",
+                    "left_h",
+                    "left_v",
+                    "left_wingtip",
+                    "right_h",
+                    "right_v",
+                    "right_wingtip",
+                ]:
+                    last[key] = round(last[key] * weight_last + current[key] * weight_current, 3)
+                last["duration"] = round(total_duration, 3)
+            else:
+                merged.append(current.copy())
+        for item in merged:
+            item["repeat_count"] = self._segment_repeat_count(item["duration"])
+        return merged
+
+    def _unified_segments_close(self, first: dict[str, Any], second: dict[str, Any]) -> bool:
+        return (
+            abs(first["look_h"] - second["look_h"]) <= self.config.merge_h_threshold
+            and abs(first["look_v"] - second["look_v"]) <= self.config.merge_v_threshold
+            and abs(first["look_tilt"] - second["look_tilt"]) <= self.config.merge_tilt_threshold
+            and abs(first["left_h"] - second["left_h"]) <= self.config.merge_h_threshold
+            and abs(first["left_v"] - second["left_v"]) <= self.config.merge_v_threshold
+            and abs(first["left_wingtip"] - second["left_wingtip"]) <= self.config.merge_wingtip_threshold
+            and abs(first["right_h"] - second["right_h"]) <= self.config.merge_h_threshold
+            and abs(first["right_v"] - second["right_v"]) <= self.config.merge_v_threshold
+            and abs(first["right_wingtip"] - second["right_wingtip"]) <= self.config.merge_wingtip_threshold
+        )
+
+    def _segment_repeat_count(self, duration: float) -> int:
+        unit = max(self.config.robot_repeat_unit_seconds, 1e-6)
+        return max(1, int(round(duration / unit)))
+
+    def _build_robot_motion_export(
+        self,
+        unified_segments: list[dict[str, Any]],
+        *,
+        source_name: str,
+    ) -> dict[str, Any]:
+        neck_action: dict[str, Any] = {
+            "type": "neek",
+            "priority": self.config.robot_neck_priority,
+        }
+        wing_action: dict[str, Any] = {
+            "name": "actions_1",
+            "priority": self.config.robot_wing_priority,
+        }
+        step_debug: list[dict[str, Any]] = []
+
+        pose_index = 1
+        for segment_index, segment in enumerate(unified_segments, start=1):
+            neck = self._segment_to_neck_command(segment)
+            pose = self._segment_to_wing_pose(segment)
+            repeat_count = int(segment.get("repeat_count", 1))
+            for repeat_index in range(repeat_count):
+                neck_action[f"cmd_hed_{pose_index}"] = neck["cmd_hed"]
+                wing_action[f"pose_{pose_index}"] = pose
+                step_debug.append(
+                    {
+                        "step_index": pose_index,
+                        "segment_index": segment_index,
+                        "segment_repeat_index": repeat_index + 1,
+                        "neck": neck,
+                        "pose": pose,
+                    }
+                )
+                pose_index += 1
+
+        return {
+            "format": "soulin_robot_v2_human",
+            "source_name": source_name,
+            "mapping_strategy": self.config.mapping_strategy,
+            "repeat_unit_seconds": self.config.robot_repeat_unit_seconds,
+            "step_count": pose_index - 1,
+            "neck_action": neck_action,
+            "wing_action": wing_action,
+            "segments": unified_segments,
+            "steps": step_debug,
+        }
+
+    def _segment_to_neck_command(self, segment: dict[str, Any]) -> dict[str, Any]:
+        angular_y = clamp(
+            segment["look_v"] * self.config.robot_neck_y_gain,
+            self.config.robot_neck_y_min,
+            self.config.robot_neck_y_max,
+        )
+        angular_z = clamp(
+            self.config.robot_neck_z_zero + segment["look_h"] * self.config.robot_neck_z_gain,
+            self.config.robot_neck_z_min,
+            self.config.robot_neck_z_max,
+        )
+        return {
+            "type": "neek",
+            "priority": self.config.robot_neck_priority,
+            "cmd_hed": {
+                "angular_y": round(angular_y, 3),
+                "angular_z": round(angular_z, 3),
+            },
+        }
+
+    def _segment_to_wing_pose(self, segment: dict[str, Any]) -> dict[str, float]:
+        left_root = self._scale_signed_range(
+            segment["left_v"],
+            neg_input=max(abs(self.config.hand_v_min), 1e-6),
+            pos_input=max(abs(self.config.hand_v_max), 1e-6),
+            neg_output=abs(self.config.robot_wing_root_min),
+            pos_output=self.config.robot_wing_root_max,
+        )
+        right_root = self._scale_signed_range(
+            segment["right_v"],
+            neg_input=max(abs(self.config.hand_v_min), 1e-6),
+            pos_input=max(abs(self.config.hand_v_max), 1e-6),
+            neg_output=abs(self.config.robot_wing_root_min),
+            pos_output=self.config.robot_wing_root_max,
+        )
+
+        left_mid_from_h = self._scale_signed_range(
+            segment["left_h"],
+            neg_input=max(abs(self.config.hand_h_limit), 1e-6),
+            pos_input=max(abs(self.config.hand_h_limit), 1e-6),
+            neg_output=abs(self.config.robot_wing_mid_min),
+            pos_output=self.config.robot_wing_mid_max,
+        )
+        right_mid_from_h = self._scale_signed_range(
+            segment["right_h"],
+            neg_input=max(abs(self.config.hand_h_limit), 1e-6),
+            pos_input=max(abs(self.config.hand_h_limit), 1e-6),
+            neg_output=abs(self.config.robot_wing_mid_min),
+            pos_output=self.config.robot_wing_mid_max,
+        )
+        left_mid_from_v = self._scale_signed_range(
+            segment["left_v"],
+            neg_input=max(abs(self.config.hand_v_min), 1e-6),
+            pos_input=max(abs(self.config.hand_v_max), 1e-6),
+            neg_output=abs(self.config.robot_wing_mid_min),
+            pos_output=self.config.robot_wing_mid_max,
+        )
+        right_mid_from_v = self._scale_signed_range(
+            segment["right_v"],
+            neg_input=max(abs(self.config.hand_v_min), 1e-6),
+            pos_input=max(abs(self.config.hand_v_max), 1e-6),
+            neg_output=abs(self.config.robot_wing_mid_min),
+            pos_output=self.config.robot_wing_mid_max,
+        )
+        left_mid = clamp(
+            left_mid_from_h * 0.45 + left_mid_from_v * 0.55,
+            self.config.robot_wing_mid_min,
+            self.config.robot_wing_mid_max,
+        )
+        right_mid = clamp(
+            right_mid_from_h * 0.45 + right_mid_from_v * 0.55,
+            self.config.robot_wing_mid_min,
+            self.config.robot_wing_mid_max,
+        )
+
+        left_tip = self._scale_signed_range(
+            segment["left_wingtip"],
+            neg_input=max(abs(self.config.wingtip_limit), 1e-6),
+            pos_input=max(abs(self.config.wingtip_limit), 1e-6),
+            neg_output=abs(self.config.robot_wing_tip_min),
+            pos_output=self.config.robot_wing_tip_max,
+        )
+        right_tip = self._scale_signed_range(
+            segment["right_wingtip"],
+            neg_input=max(abs(self.config.wingtip_limit), 1e-6),
+            pos_input=max(abs(self.config.wingtip_limit), 1e-6),
+            neg_output=abs(self.config.robot_wing_tip_min),
+            pos_output=self.config.robot_wing_tip_max,
+        )
+
+        return {
+            "l_root": round(clamp(left_root, self.config.robot_wing_root_min, self.config.robot_wing_root_max), 3),
+            "r_root": round(clamp(right_root, self.config.robot_wing_root_min, self.config.robot_wing_root_max), 3),
+            "l_mid": round(left_mid, 3),
+            "r_mid": round(right_mid, 3),
+            "l_tip": round(clamp(left_tip, self.config.robot_wing_tip_min, self.config.robot_wing_tip_max), 3),
+            "r_tip": round(clamp(right_tip, self.config.robot_wing_tip_min, self.config.robot_wing_tip_max), 3),
+        }
+
+    @staticmethod
+    def _scale_signed_range(
+        value: float,
+        *,
+        neg_input: float,
+        pos_input: float,
+        neg_output: float,
+        pos_output: float,
+    ) -> float:
+        if value >= 0.0:
+            return clamp(value / max(pos_input, 1e-6), 0.0, 1.0) * pos_output
+        return -clamp(abs(value) / max(neg_input, 1e-6), 0.0, 1.0) * neg_output
 
     def _merge_segments(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not items:
