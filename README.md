@@ -118,3 +118,14 @@ python3 -m unittest discover -s tests -v
 - Demo 说明：[docs/demos.md](/home/yrz/soulin/docs/demos.md)
 - 动作命令映射：[docs/action_command_mapping.md](/home/yrz/soulin/docs/action_command_mapping.md)
 - 3D 数据说明：[docs/3d_data.md](/home/yrz/soulin/docs/3d_data.md)
+
+对人的动作映射：
+```bash
+python3 scripts/video_to_human_action_commands.py \
+  --video /path/to/human.mp4 \
+  --out-dir demos/human_demo \
+  --extract-fps 2 \
+  --mapping-strategy stable \
+  --human-model models/mediapipe/pose_landmarker_lite.task
+
+```
