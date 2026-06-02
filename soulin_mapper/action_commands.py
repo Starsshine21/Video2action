@@ -51,6 +51,7 @@ class ActionCommandMapperConfig:
     wingtip_gain: float = 1.2
     human_hand_v_offset: float = 28.0
     human_hand_v_gain: float = 240.0
+    human_forearm_v_gain: float = 220.0
     fore_asym_tilt_gain: float = 10.0
     merge_h_threshold: float = 6.0
     merge_v_threshold: float = 6.0
@@ -82,7 +83,7 @@ class ActionCommandMapperConfig:
     human_expressive_hand_h_gain: float = 175.0
     human_expressive_hand_v_offset: float = 38.0
     human_expressive_hand_v_gain: float = 280.0
-    human_expressive_wingtip_gain: float = 1.6
+    human_expressive_forearm_v_gain: float = 260.0
     playful_head_yaw_gain: float = 0.55
     playful_head_gait_lift_gain: float = 18.0
     playful_head_asym_gain: float = 14.0
@@ -150,6 +151,8 @@ class HumanPoseFeatures:
     right_lift: float
     left_raise: float
     right_raise: float
+    left_forearm_lift: float
+    right_forearm_lift: float
     left_bend: float | None
     right_bend: float | None
     arm_asymmetry: float
@@ -354,6 +357,7 @@ class ActionCommandMapper:
             "robot_motion": self._build_robot_motion_export(
                 unified_segments,
                 source_name=sequence.get("name", "sequence"),
+                fps=fps,
             ),
         }
 
@@ -635,15 +639,31 @@ class ActionCommandMapper:
         else:
             head_lift = prev_pose.head_lift if prev_pose else 0.25
 
-        left_wrist = self._point3(keypoints, "left_front_paw")
-        right_wrist = self._point3(keypoints, "right_front_paw")
         left_elbow = self._point3(keypoints, "left_elbow")
         right_elbow = self._point3(keypoints, "right_elbow")
+        left_wrist = self._point3(keypoints, "left_front_paw")
+        right_wrist = self._point3(keypoints, "right_front_paw")
+        left_upper_anchor = left_elbow or left_wrist
+        right_upper_anchor = right_elbow or right_wrist
 
-        left_forward, left_lift = self._human_arm_measures(left_shoulder, left_wrist, forward_axis, up_axis, torso_length, prev_pose.left_forward if prev_pose else 0.0, prev_pose.left_lift if prev_pose else -0.5)
-        right_forward, right_lift = self._human_arm_measures(right_shoulder, right_wrist, forward_axis, up_axis, torso_length, prev_pose.right_forward if prev_pose else 0.0, prev_pose.right_lift if prev_pose else -0.5)
+        left_forward, left_lift = self._human_arm_measures(left_shoulder, left_upper_anchor, forward_axis, up_axis, torso_length, prev_pose.left_forward if prev_pose else 0.0, prev_pose.left_lift if prev_pose else -0.5)
+        right_forward, right_lift = self._human_arm_measures(right_shoulder, right_upper_anchor, forward_axis, up_axis, torso_length, prev_pose.right_forward if prev_pose else 0.0, prev_pose.right_lift if prev_pose else -0.5)
         left_raise = left_lift
         right_raise = right_lift
+        left_forearm_lift = self._human_limb_lift(
+            left_elbow,
+            left_wrist,
+            up_axis,
+            torso_length,
+            prev_pose.left_forearm_lift if prev_pose else left_lift,
+        )
+        right_forearm_lift = self._human_limb_lift(
+            right_elbow,
+            right_wrist,
+            up_axis,
+            torso_length,
+            prev_pose.right_forearm_lift if prev_pose else right_lift,
+        )
 
         left_bend = self._elbow_bend_deg(left_shoulder, left_elbow, left_wrist)
         right_bend = self._elbow_bend_deg(right_shoulder, right_elbow, right_wrist)
@@ -665,6 +685,8 @@ class ActionCommandMapper:
             right_lift=right_lift,
             left_raise=left_raise,
             right_raise=right_raise,
+            left_forearm_lift=left_forearm_lift,
+            right_forearm_lift=right_forearm_lift,
             left_bend=left_bend,
             right_bend=right_bend,
             arm_asymmetry=arm_asymmetry,
@@ -701,15 +723,13 @@ class ActionCommandMapper:
             self.config.hand_v_min,
             self.config.hand_v_max,
         )
-        left_bend = pose.left_bend if pose.left_bend is not None else baselines["left"]["bend"]
-        right_bend = pose.right_bend if pose.right_bend is not None else baselines["right"]["bend"]
         left_wingtip = clamp(
-            self.config.wingtip_gain * (left_bend - baselines["left"]["bend"]),
+            self.config.human_forearm_v_gain * pose.left_forearm_lift,
             -self.config.wingtip_limit,
             self.config.wingtip_limit,
         )
-        right_wingtip = -clamp(
-            self.config.wingtip_gain * (right_bend - baselines["right"]["bend"]),
+        right_wingtip = clamp(
+            self.config.human_forearm_v_gain * pose.right_forearm_lift,
             -self.config.wingtip_limit,
             self.config.wingtip_limit,
         )
@@ -772,15 +792,13 @@ class ActionCommandMapper:
             self.config.hand_v_min,
             self.config.hand_v_max,
         )
-        left_bend = pose.left_bend if pose.left_bend is not None else baselines["left"]["bend"]
-        right_bend = pose.right_bend if pose.right_bend is not None else baselines["right"]["bend"]
         left_wingtip = clamp(
-            self.config.human_expressive_wingtip_gain * (left_bend - baselines["left"]["bend"]),
+            self.config.human_expressive_forearm_v_gain * pose.left_forearm_lift,
             -self.config.wingtip_limit,
             self.config.wingtip_limit,
         )
-        right_wingtip = -clamp(
-            self.config.human_expressive_wingtip_gain * (right_bend - baselines["right"]["bend"]),
+        right_wingtip = clamp(
+            self.config.human_expressive_forearm_v_gain * pose.right_forearm_lift,
             -self.config.wingtip_limit,
             self.config.wingtip_limit,
         )
@@ -1234,28 +1252,26 @@ class ActionCommandMapper:
         return {channel: self._merge_segments(items) for channel, items in raw_segments.items()}
 
     def _segment_frames_unified(self, command_frames: list[CommandFrame], *, fps: float) -> list[dict[str, Any]]:
-        segment_size = max(1, round(self.config.segment_duration * fps))
         raw_segments: list[dict[str, Any]] = []
-        for start in range(0, len(command_frames), segment_size):
-            chunk = command_frames[start : start + segment_size]
-            duration = len(chunk) / fps
+        for frame in command_frames:
+            duration = 1.0 / max(fps, 1e-6)
             raw_segments.append(
                 {
-                    "look_h": self._avg(chunk, "look_h"),
-                    "look_v": self._avg(chunk, "look_v"),
-                    "look_tilt": self._avg(chunk, "look_tilt"),
-                    "left_h": self._avg(chunk, "left_h"),
-                    "left_v": self._avg(chunk, "left_v"),
-                    "left_wingtip": self._avg(chunk, "left_wingtip"),
-                    "right_h": self._avg(chunk, "right_h"),
-                    "right_v": self._avg(chunk, "right_v"),
-                    "right_wingtip": self._avg(chunk, "right_wingtip"),
+                    "look_h": frame.look_h,
+                    "look_v": frame.look_v,
+                    "look_tilt": frame.look_tilt,
+                    "left_h": frame.left_h,
+                    "left_v": frame.left_v,
+                    "left_wingtip": frame.left_wingtip,
+                    "right_h": frame.right_h,
+                    "right_v": frame.right_v,
+                    "right_wingtip": frame.right_wingtip,
                     "duration": duration,
                 }
             )
-        return self._merge_unified_segments(raw_segments)
+        return self._merge_unified_segments(raw_segments, fps=fps)
 
-    def _merge_unified_segments(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def _merge_unified_segments(self, items: list[dict[str, Any]], *, fps: float) -> list[dict[str, Any]]:
         if not items:
             return []
         merged: list[dict[str, Any]] = [items[0].copy()]
@@ -1281,7 +1297,7 @@ class ActionCommandMapper:
             else:
                 merged.append(current.copy())
         for item in merged:
-            item["repeat_count"] = self._segment_repeat_count(item["duration"])
+            item["repeat_count"] = self._segment_repeat_count(item["duration"], fps=fps)
         return merged
 
     def _unified_segments_close(self, first: dict[str, Any], second: dict[str, Any]) -> bool:
@@ -1297,8 +1313,8 @@ class ActionCommandMapper:
             and abs(first["right_wingtip"] - second["right_wingtip"]) <= self.config.merge_wingtip_threshold
         )
 
-    def _segment_repeat_count(self, duration: float) -> int:
-        unit = max(self.config.robot_repeat_unit_seconds, 1e-6)
+    def _segment_repeat_count(self, duration: float, *, fps: float) -> int:
+        unit = max(1.0 / max(fps, 1e-6), 1e-6)
         return max(1, int(round(duration / unit)))
 
     def _build_robot_motion_export(
@@ -1306,6 +1322,7 @@ class ActionCommandMapper:
         unified_segments: list[dict[str, Any]],
         *,
         source_name: str,
+        fps: float,
     ) -> dict[str, Any]:
         neck_action: dict[str, Any] = {
             "type": "neek",
@@ -1340,7 +1357,7 @@ class ActionCommandMapper:
             "format": "soulin_robot_v2_human",
             "source_name": source_name,
             "mapping_strategy": self.config.mapping_strategy,
-            "repeat_unit_seconds": self.config.robot_repeat_unit_seconds,
+            "repeat_unit_seconds": round(1.0 / max(fps, 1e-6), 6),
             "step_count": pose_index - 1,
             "neck_action": neck_action,
             "wing_action": wing_action,
@@ -1370,57 +1387,33 @@ class ActionCommandMapper:
 
     def _segment_to_wing_pose(self, segment: dict[str, Any]) -> dict[str, float]:
         left_root = self._scale_signed_range(
-            segment["left_v"],
-            neg_input=max(abs(self.config.hand_v_min), 1e-6),
-            pos_input=max(abs(self.config.hand_v_max), 1e-6),
+            segment["left_h"],
+            neg_input=max(abs(self.config.hand_h_limit), 1e-6),
+            pos_input=max(abs(self.config.hand_h_limit), 1e-6),
             neg_output=abs(self.config.robot_wing_root_min),
             pos_output=self.config.robot_wing_root_max,
         )
         right_root = self._scale_signed_range(
-            segment["right_v"],
-            neg_input=max(abs(self.config.hand_v_min), 1e-6),
-            pos_input=max(abs(self.config.hand_v_max), 1e-6),
+            segment["right_h"],
+            neg_input=max(abs(self.config.hand_h_limit), 1e-6),
+            pos_input=max(abs(self.config.hand_h_limit), 1e-6),
             neg_output=abs(self.config.robot_wing_root_min),
             pos_output=self.config.robot_wing_root_max,
         )
 
-        left_mid_from_h = self._scale_signed_range(
-            segment["left_h"],
-            neg_input=max(abs(self.config.hand_h_limit), 1e-6),
-            pos_input=max(abs(self.config.hand_h_limit), 1e-6),
-            neg_output=abs(self.config.robot_wing_mid_min),
-            pos_output=self.config.robot_wing_mid_max,
-        )
-        right_mid_from_h = self._scale_signed_range(
-            segment["right_h"],
-            neg_input=max(abs(self.config.hand_h_limit), 1e-6),
-            pos_input=max(abs(self.config.hand_h_limit), 1e-6),
-            neg_output=abs(self.config.robot_wing_mid_min),
-            pos_output=self.config.robot_wing_mid_max,
-        )
-        left_mid_from_v = self._scale_signed_range(
+        left_mid = self._scale_signed_range(
             segment["left_v"],
             neg_input=max(abs(self.config.hand_v_min), 1e-6),
             pos_input=max(abs(self.config.hand_v_max), 1e-6),
             neg_output=abs(self.config.robot_wing_mid_min),
             pos_output=self.config.robot_wing_mid_max,
         )
-        right_mid_from_v = self._scale_signed_range(
+        right_mid = self._scale_signed_range(
             segment["right_v"],
             neg_input=max(abs(self.config.hand_v_min), 1e-6),
             pos_input=max(abs(self.config.hand_v_max), 1e-6),
             neg_output=abs(self.config.robot_wing_mid_min),
             pos_output=self.config.robot_wing_mid_max,
-        )
-        left_mid = clamp(
-            left_mid_from_h * 0.45 + left_mid_from_v * 0.55,
-            self.config.robot_wing_mid_min,
-            self.config.robot_wing_mid_max,
-        )
-        right_mid = clamp(
-            right_mid_from_h * 0.45 + right_mid_from_v * 0.55,
-            self.config.robot_wing_mid_min,
-            self.config.robot_wing_mid_max,
         )
 
         left_tip = self._scale_signed_range(
@@ -1655,19 +1648,32 @@ class ActionCommandMapper:
     def _human_arm_measures(
         self,
         shoulder: Point3 | None,
-        wrist: Point3 | None,
+        arm_point: Point3 | None,
         forward_axis: Point3,
         up_axis: Point3,
         torso_length: float,
         default_forward: float,
         default_lift: float,
     ) -> tuple[float, float]:
-        if not shoulder or not wrist:
+        if not shoulder or not arm_point:
             return default_forward, default_lift
-        rel = (wrist[0] - shoulder[0], wrist[1] - shoulder[1], wrist[2] - shoulder[2])
+        rel = (arm_point[0] - shoulder[0], arm_point[1] - shoulder[1], arm_point[2] - shoulder[2])
         forward = self._dot3(rel, forward_axis) / max(torso_length, 1e-6)
         lift = self._dot3(rel, up_axis) / max(torso_length, 1e-6)
         return forward, lift
+
+    def _human_limb_lift(
+        self,
+        start: Point3 | None,
+        end: Point3 | None,
+        up_axis: Point3,
+        torso_length: float,
+        default_lift: float,
+    ) -> float:
+        if not start or not end:
+            return default_lift
+        rel = (end[0] - start[0], end[1] - start[1], end[2] - start[2])
+        return self._dot3(rel, up_axis) / max(torso_length, 1e-6)
 
     def _limb_drop_measure(self, shoulder: Point3, paw: Point3, pose: PoseFeatures) -> float:
         rel = (paw[0] - shoulder[0], paw[1] - shoulder[1], paw[2] - shoulder[2])

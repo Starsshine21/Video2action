@@ -16,6 +16,7 @@ from soulin_mapper import (
     load_3ddogs_optical_sequence,
     load_badja_sequence,
     load_digidogs_sequence,
+    load_liftpose3d_sequence,
     load_mvsydog_bvh_sequence,
 )
 
@@ -28,7 +29,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--out-dir", type=Path, required=True, help="Directory to write trajectory outputs.")
     parser.add_argument(
         "--pose-backend",
-        choices=["badja", "digidogs-json", "3ddogs-optical", "mvsydog-bvh"],
+        choices=["badja", "digidogs-json", "3ddogs-optical", "mvsydog-bvh", "liftpose3d-json"],
         required=True,
         help="Backend used to load aligned pet pose annotations.",
     )
@@ -45,6 +46,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--pose-json", type=Path, help="DigiDogs 3D sequence JSON aligned with the video.")
     parser.add_argument("--optical-txt", type=Path, help="3DDogs optical txt aligned with the video.")
     parser.add_argument("--bvh", type=Path, help="MV-SyDog BVH aligned with the video.")
+    parser.add_argument("--liftpose3d-json", type=Path, help="LiftPose3D 3D sequence JSON/NPZ aligned with the video.")
     parser.add_argument(
         "--mapping-strategy",
         choices=["direct", "stable", "playful"],
@@ -77,6 +79,10 @@ def _load_sequence(args: argparse.Namespace) -> dict:
         if args.bvh is None:
             raise SystemExit("--bvh is required when --pose-backend mvsydog-bvh.")
         return load_mvsydog_bvh_sequence(args.bvh, name=sequence_name)
+    if args.pose_backend == "liftpose3d-json":
+        if args.liftpose3d_json is None:
+            raise SystemExit("--liftpose3d-json is required when --pose-backend liftpose3d-json.")
+        return load_liftpose3d_sequence(args.liftpose3d_json, fps=args.traj_fps, name=sequence_name)
     raise SystemExit(f"Unsupported pose backend: {args.pose_backend}")
 
 

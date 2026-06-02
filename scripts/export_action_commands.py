@@ -16,6 +16,7 @@ from soulin_mapper import (
     load_3ddogs_optical_sequence,
     load_badja_sequence,
     load_digidogs_sequence,
+    load_liftpose3d_sequence,
     load_mvsydog_bvh_sequence,
 )
 
@@ -25,7 +26,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--input", type=Path, required=True, help="Input trajectory or BADJA annotation path.")
     parser.add_argument(
         "--input-type",
-        choices=["json", "badja", "digidogs", "3ddogs", "mvsydog-bvh"],
+        choices=["json", "badja", "digidogs", "3ddogs", "mvsydog-bvh", "liftpose3d"],
         default="json",
         help="Input format.",
     )
@@ -64,6 +65,12 @@ def main() -> None:
         )
     elif args.input_type == "mvsydog-bvh":
         sequence = load_mvsydog_bvh_sequence(
+            args.input,
+            fps=args.fps,
+            name=args.name or args.input.stem,
+        )
+    elif args.input_type == "liftpose3d":
+        sequence = load_liftpose3d_sequence(
             args.input,
             fps=args.fps,
             name=args.name or args.input.stem,

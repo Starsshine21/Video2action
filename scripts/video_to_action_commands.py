@@ -17,6 +17,7 @@ from soulin_mapper import (
     load_badja_sequence,
     load_digidogs_sequence,
     load_human_mediapipe_sequence,
+    load_liftpose3d_sequence,
     load_mvsydog_bvh_sequence,
 )
 from soulin_mapper.digidogs_runtime import DigiDogsRuntimeError, ensure_digidogs_ready, preflight_digidogs_release
@@ -36,7 +37,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--pose-backend",
-        choices=["extract-only", "badja", "digidogs-json", "3ddogs-optical", "mvsydog-bvh", "digidogs-official", "human-mediapipe"],
+        choices=["extract-only", "badja", "digidogs-json", "3ddogs-optical", "mvsydog-bvh", "digidogs-official", "human-mediapipe", "liftpose3d-json"],
         default="extract-only",
         help="How to obtain pose/keypoint trajectories from the extracted frames.",
     )
@@ -46,6 +47,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--pose-json", type=Path, help="Precomputed 3D pose sequence JSON.")
     parser.add_argument("--optical-txt", type=Path, help="3DDogs optical_sync_align txt aligned with the video.")
     parser.add_argument("--bvh", type=Path, help="MV-SyDog BVH file aligned with the video.")
+    parser.add_argument("--liftpose3d-json", type=Path, help="LiftPose3D 3D sequence JSON/NPZ aligned with the video.")
     parser.add_argument(
         "--digidogs-release",
         type=Path,
@@ -97,6 +99,10 @@ def load_sequence_from_backend(args: argparse.Namespace, *, frames_dir: Path, de
         if args.bvh is None:
             raise SystemExit("--bvh is required when --pose-backend mvsydog-bvh.")
         return load_mvsydog_bvh_sequence(args.bvh, fps=args.fps, name=sequence_name)
+    if args.pose_backend == "liftpose3d-json":
+        if args.liftpose3d_json is None:
+            raise SystemExit("--liftpose3d-json is required when --pose-backend liftpose3d-json.")
+        return load_liftpose3d_sequence(args.liftpose3d_json, fps=args.fps or default_fps, name=sequence_name)
     if args.pose_backend == "human-mediapipe":
         try:
             ensure_human_mediapipe_ready()

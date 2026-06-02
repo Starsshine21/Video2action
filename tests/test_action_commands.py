@@ -10,7 +10,7 @@ from soulin_mapper import (
     generate_dog_trot_turn_demo,
     load_badja_sequence,
 )
-from soulin_mapper.action_commands import CommandFrame
+from soulin_mapper.action_commands import CommandFrame, HumanPoseFeatures
 from soulin_mapper.mapper import Keypoint, PoseFeatures
 
 
@@ -51,6 +51,33 @@ class ActionCommandMapperTests(unittest.TestCase):
             "fps": fps,
             "frames": frames,
         }
+
+    @staticmethod
+    def _make_human_pose_features(**overrides: float | tuple[float, float, float] | None) -> HumanPoseFeatures:
+        defaults = {
+            "timestamp": 0.0,
+            "torso_length": 1.0,
+            "torso_center": (0.0, 0.5, 0.0),
+            "forward_axis": (0.0, 0.0, 1.0),
+            "side_axis": (1.0, 0.0, 0.0),
+            "up_axis": (0.0, 1.0, 0.0),
+            "head_yaw": 0.0,
+            "head_roll": 0.0,
+            "head_lift": 0.25,
+            "left_forward": 0.0,
+            "right_forward": 0.0,
+            "left_lift": 0.0,
+            "right_lift": 0.0,
+            "left_raise": 0.0,
+            "right_raise": 0.0,
+            "left_forearm_lift": 0.0,
+            "right_forearm_lift": 0.0,
+            "left_bend": 20.0,
+            "right_bend": 20.0,
+            "arm_asymmetry": 0.0,
+        }
+        defaults.update(overrides)
+        return HumanPoseFeatures(**defaults)
 
     def test_demo_sequence_exports_channels(self) -> None:
         exported = ActionCommandMapper().export_sequence(generate_dog_trot_turn_demo(frame_count=40))
@@ -147,6 +174,74 @@ class ActionCommandMapperTests(unittest.TestCase):
         self.assertTrue(lines[2].startswith("waveleft:"))
         self.assertTrue(lines[3].startswith("waveright:"))
         self.assertEqual(lines[5], "straight")
+
+    def test_human_pose_extracts_upper_arm_and_forearm_separately(self) -> None:
+        mapper = ActionCommandMapper(ActionCommandMapperConfig(emit_navigation=False))
+        keypoints = {
+            "nose": Keypoint(0.0, 1.1, 0.25, 1.0),
+            "left_shoulder": Keypoint(-0.2, 0.5, 0.0, 1.0),
+            "right_shoulder": Keypoint(0.2, 0.5, 0.0, 1.0),
+            "left_elbow": Keypoint(-0.2, 0.9, 0.0, 1.0),
+            "right_elbow": Keypoint(0.2, 0.2, 0.0, 1.0),
+            "left_front_paw": Keypoint(-0.2, 0.9, 0.45, 1.0),
+            "right_front_paw": Keypoint(0.2, -0.15, 0.0, 1.0),
+            "left_hip": Keypoint(-0.16, 0.0, 0.0, 1.0),
+            "right_hip": Keypoint(0.16, 0.0, 0.0, 1.0),
+        }
+
+        pose = mapper._extract_human_pose(keypoints, timestamp=0.0, prev_pose=None)
+
+        self.assertAlmostEqual(pose.left_forward, 0.0, places=4)
+        self.assertGreater(pose.left_lift, 0.3)
+        self.assertAlmostEqual(pose.left_forearm_lift, 0.0, places=4)
+
+    def test_human_direct_mapping_uses_forearm_lift_for_wingtip(self) -> None:
+        mapper = ActionCommandMapper(ActionCommandMapperConfig(emit_navigation=False))
+        baselines = {
+            "left": {"lift": -0.55, "bend": 20.0},
+            "right": {"lift": -0.55, "bend": 20.0},
+            "head": {"lift": 0.25, "tilt": 0.0},
+        }
+        pose_a = self._make_human_pose_features(
+            left_forearm_lift=0.18,
+            right_forearm_lift=-0.14,
+            left_bend=20.0,
+            right_bend=160.0,
+        )
+        pose_b = self._make_human_pose_features(
+            left_forearm_lift=0.18,
+            right_forearm_lift=-0.14,
+            left_bend=160.0,
+            right_bend=20.0,
+        )
+
+        cmd_a = mapper._human_frame_to_commands_direct(timestamp=0.0, pose=pose_a, baselines=baselines)
+        cmd_b = mapper._human_frame_to_commands_direct(timestamp=0.0, pose=pose_b, baselines=baselines)
+
+        self.assertAlmostEqual(cmd_a.left_wingtip, cmd_b.left_wingtip, places=4)
+        self.assertAlmostEqual(cmd_a.right_wingtip, cmd_b.right_wingtip, places=4)
+        self.assertGreater(cmd_a.left_wingtip, 0.0)
+        self.assertLess(cmd_a.right_wingtip, 0.0)
+
+    def test_human_robot_motion_maps_root_mid_tip_to_forward_upper_and_forearm(self) -> None:
+        mapper = ActionCommandMapper(ActionCommandMapperConfig(emit_navigation=False))
+        pose = mapper._segment_to_wing_pose(
+            {
+                "left_h": mapper.config.hand_h_limit,
+                "right_h": -mapper.config.hand_h_limit,
+                "left_v": mapper.config.hand_v_min,
+                "right_v": mapper.config.hand_v_max,
+                "left_wingtip": mapper.config.wingtip_limit,
+                "right_wingtip": -mapper.config.wingtip_limit,
+            }
+        )
+
+        self.assertEqual(pose["l_root"], mapper.config.robot_wing_root_max)
+        self.assertEqual(pose["r_root"], mapper.config.robot_wing_root_min)
+        self.assertEqual(pose["l_mid"], mapper.config.robot_wing_mid_min)
+        self.assertEqual(pose["r_mid"], mapper.config.robot_wing_mid_max)
+        self.assertEqual(pose["l_tip"], mapper.config.robot_wing_tip_max)
+        self.assertEqual(pose["r_tip"], mapper.config.robot_wing_tip_min)
 
     def test_animal_stable_alpha_decreases_when_command_traj_is_violent(self) -> None:
         mapper = ActionCommandMapper(ActionCommandMapperConfig(mapping_strategy="stable", emit_navigation=False))

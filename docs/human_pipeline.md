@@ -116,11 +116,11 @@ MediaPipe 33 点里当前主要使用：
 手臂：
 
 - `waveleft/right.h`
-  - 手腕相对肩膀沿躯干前向的位移
+  - 大臂相对肩膀沿躯干前向的位移
 - `waveleft/right.v`
-  - 手腕相对肩膀沿躯干竖直方向的抬升
+  - 大臂相对肩膀沿躯干竖直方向的抬升
 - `waveleft/right.wingtip`
-  - 肘部弯曲角相对基线的变化
+  - 小臂相对肘部沿躯干竖直方向的抬升
 
 ## 新机器人输出格式
 
@@ -147,6 +147,15 @@ MediaPipe 33 点里当前主要使用：
     - `l_root / r_root`
     - `l_mid / r_mid`
     - `l_tip / r_tip`
+
+机器人关节对应关系：
+
+- `root`
+  - 对应人体大臂前后摆动，也就是 `waveleft/right.h`
+- `mid`
+  - 对应人体大臂上下摆动，也就是 `waveleft/right.v`
+- `tip`
+  - 对应人体小臂上下摆动，也就是 `waveleft/right.wingtip`
 
 为了在没有显式时间字段的情况下保持姿势持续时间，代码会先做统一分段和合并，再按段时长把相同姿势重复多次。也就是说：
 

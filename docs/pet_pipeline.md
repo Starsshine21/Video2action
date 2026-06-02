@@ -47,6 +47,7 @@
     - `digidogs-json`
     - `3ddogs-optical`
     - `mvsydog-bvh`
+    - `liftpose3d-json`
 - `--traj-fps` / `--fps`
   - 输出 traj 的时间分辨率
   - 默认 `2`
@@ -111,6 +112,18 @@ python3 scripts/video_to_pet_action_commands.py \
   --out-dir demos/pet_mvsydog_demo
 ```
 
+### LiftPose3D 输出
+
+```bash
+python3 scripts/video_to_pet_action_commands.py \
+  --video /path/to/dog.mp4 \
+  --pose-backend liftpose3d-json \
+  --liftpose3d-json /path/to/lifted_dog.npz \
+  --traj-fps 2 \
+  --mapping-strategy stable \
+  --out-dir demos/pet_liftpose_demo
+```
+
 ## 说明
 
 - 这条脚本不会重新做宠物检测或 3D 重建。
@@ -118,6 +131,7 @@ python3 scripts/video_to_pet_action_commands.py \
   - 读取一段视频对应的现成姿态序列
   - 按你指定的 `traj-fps` 重采样
   - 输出动作指令
+- 如果 3D 来自 LiftPose3D，也是在这里作为外部 3D 结果接入。
 - 所以：
   - `视频` 负责给后续演示或回放使用
   - `姿态标注` 负责真正决定动作轨迹
