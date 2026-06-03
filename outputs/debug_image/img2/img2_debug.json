@@ -1,0 +1,461 @@
+{
+  "image_path": "/home/yrz/video2act/img2.jpg",
+  "mapping_strategy": "stable",
+  "fps": 6.0,
+  "runtime_config": {
+    "min_visibility": 0.2,
+    "task_model_path": "/home/yrz/video2act/models/mediapipe/pose_landmarker_lite.task",
+    "resize_long_side": 512
+  },
+  "mediapipe": {
+    "backend": "tasks",
+    "detected": true,
+    "source_image_size": {
+      "width": 1280,
+      "height": 720
+    },
+    "inference_image_size": {
+      "width": 512,
+      "height": 288
+    },
+    "core_image_keypoints": {
+      "nose": {
+        "x": 0.716861,
+        "y": 0.547482,
+        "z": -0.390778,
+        "score": 0.99883,
+        "x_px": 917.58,
+        "y_px": 394.19
+      },
+      "left_eye": {
+        "x": 0.719486,
+        "y": 0.523908,
+        "z": -0.365162,
+        "score": 0.998439,
+        "x_px": 920.94,
+        "y_px": 377.21
+      },
+      "right_eye": {
+        "x": 0.695388,
+        "y": 0.538848,
+        "z": -0.384712,
+        "score": 0.998188,
+        "x_px": 890.1,
+        "y_px": 387.97
+      },
+      "left_ear": {
+        "x": 0.72438,
+        "y": 0.529096,
+        "z": -0.229105,
+        "score": 0.998057,
+        "x_px": 927.21,
+        "y_px": 380.95
+      },
+      "right_ear": {
+        "x": 0.683915,
+        "y": 0.559404,
+        "z": -0.315969,
+        "score": 0.998208,
+        "x_px": 875.41,
+        "y_px": 402.77
+      },
+      "left_shoulder": {
+        "x": 0.743594,
+        "y": 0.653658,
+        "z": -0.107544,
+        "score": 0.989542,
+        "x_px": 951.8,
+        "y_px": 470.63
+      },
+      "right_shoulder": {
+        "x": 0.673429,
+        "y": 0.672194,
+        "z": -0.327021,
+        "score": 0.990476,
+        "x_px": 861.99,
+        "y_px": 483.98
+      },
+      "left_elbow": {
+        "x": 0.814845,
+        "y": 0.731692,
+        "z": -0.13687,
+        "score": 0.398306,
+        "x_px": 1043.0,
+        "y_px": 526.82
+      },
+      "right_elbow": {
+        "x": 0.692151,
+        "y": 0.780603,
+        "z": -0.413141,
+        "score": 0.919109,
+        "x_px": 885.95,
+        "y_px": 562.03
+      },
+      "left_front_paw": {
+        "x": 0.866549,
+        "y": 0.790586,
+        "z": -0.277786,
+        "score": 0.285732,
+        "x_px": 1109.18,
+        "y_px": 569.22
+      },
+      "right_front_paw": {
+        "x": 0.74124,
+        "y": 0.726918,
+        "z": -0.477212,
+        "score": 0.838675,
+        "x_px": 948.79,
+        "y_px": 523.38
+      },
+      "left_hip": {
+        "x": 0.7525,
+        "y": 0.90251,
+        "z": 0.076341,
+        "score": 0.988998,
+        "x_px": 963.2,
+        "y_px": 649.81
+      },
+      "right_hip": {
+        "x": 0.7077,
+        "y": 0.943188,
+        "z": -0.076062,
+        "score": 0.992032,
+        "x_px": 905.86,
+        "y_px": 679.1
+      },
+      "right_knee": {
+        "x": 0.811565,
+        "y": 0.884515,
+        "z": -0.19407,
+        "score": 0.532099,
+        "x_px": 1038.8,
+        "y_px": 636.85
+      },
+      "neck": {
+        "x": 0.708512,
+        "y": 0.662926,
+        "z": -0.217282,
+        "score": 0.989542,
+        "x_px": 906.9,
+        "y_px": 477.31
+      }
+    },
+    "world_keypoints": {
+      "nose": {
+        "x": -0.029264,
+        "y": -0.542105,
+        "z": -0.290348,
+        "score": 0.99883
+      },
+      "left_eye": {
+        "x": -0.039695,
+        "y": -0.580945,
+        "z": -0.270741,
+        "score": 0.998439
+      },
+      "right_eye": {
+        "x": -0.067956,
+        "y": -0.572846,
+        "z": -0.289078,
+        "score": 0.998188
+      },
+      "left_ear": {
+        "x": -0.039567,
+        "y": -0.563225,
+        "z": -0.158826,
+        "score": 0.998057
+      },
+      "right_ear": {
+        "x": -0.152661,
+        "y": -0.520673,
+        "z": -0.227975,
+        "score": 0.998208
+      },
+      "left_shoulder": {
+        "x": 0.035842,
+        "y": -0.407299,
+        "z": -0.079277,
+        "score": 0.989542
+      },
+      "right_shoulder": {
+        "x": -0.165377,
+        "y": -0.319781,
+        "z": -0.253275,
+        "score": 0.990476
+      },
+      "left_elbow": {
+        "x": 0.199515,
+        "y": -0.295104,
+        "z": -0.092752,
+        "score": 0.398306
+      },
+      "right_elbow": {
+        "x": -0.119448,
+        "y": -0.235852,
+        "z": -0.314126,
+        "score": 0.919109
+      },
+      "left_front_paw": {
+        "x": 0.341596,
+        "y": -0.214238,
+        "z": -0.191784,
+        "score": 0.285732
+      },
+      "right_front_paw": {
+        "x": -0.021061,
+        "y": -0.327511,
+        "z": -0.37071,
+        "score": 0.838675
+      },
+      "left_hip": {
+        "x": 0.057948,
+        "y": -0.026512,
+        "z": 0.064117,
+        "score": 0.988998
+      },
+      "right_hip": {
+        "x": -0.059197,
+        "y": 0.024601,
+        "z": -0.063542,
+        "score": 0.992032
+      },
+      "right_knee": {
+        "x": 0.229995,
+        "y": -0.110119,
+        "z": -0.155866,
+        "score": 0.532099
+      },
+      "neck": {
+        "x": -0.064768,
+        "y": -0.36354,
+        "z": -0.166276,
+        "score": 0.989542
+      }
+    },
+    "notes": [
+      "neck is the midpoint of left_shoulder and right_shoulder.",
+      "left_eye and right_eye are averaged from MediaPipe eye landmarks.",
+      "robot left wing follows human right arm; robot right wing follows human left arm."
+    ]
+  },
+  "human_pose_features": {
+    "timestamp": 0.0,
+    "torso_length": 0.07257191018126728,
+    "torso_center": [
+      -0.06476770527660847,
+      -0.36353978514671326,
+      -0.16627604886889458
+    ],
+    "forward_axis": [
+      0.0,
+      0.0,
+      1.0
+    ],
+    "side_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "up_axis": [
+      0.0,
+      -1.0,
+      0.0
+    ],
+    "head_yaw": 0.13687968244886087,
+    "head_roll": -0.2966824457625874,
+    "head_lift": 0.25,
+    "left_forward": 0.14188891732648068,
+    "right_forward": 0.2580132298252611,
+    "left_lift": -1.0752601866106957,
+    "right_lift": -1.4938122537688705,
+    "left_raise": -1.0752601866106957,
+    "right_raise": -1.4938122537688705,
+    "left_forearm_lift": -0.8115258155480621,
+    "right_forearm_lift": 0.7397434091636558,
+    "left_bend": 1.1180290455243096,
+    "right_bend": 127.7621713223661,
+    "arm_asymmetry": 0.41855206715817483
+  },
+  "command_frame": {
+    "t": 0.0,
+    "look_h": 7.8426,
+    "look_v": 0.0,
+    "look_tilt": 0.0,
+    "left_h": 36.1219,
+    "left_v": -60.0,
+    "left_wingtip": 40.0,
+    "right_h": 19.8644,
+    "right_v": -60.0,
+    "right_wingtip": -40.0
+  },
+  "command_breakdown": {
+    "mapping_strategy": "stable",
+    "single_frame_note": "stable uses the direct formula here; temporal smoothing is inactive on a single image.",
+    "mirroring_note": "robot left wing follows human right arm; robot right wing follows human left arm.",
+    "mapping_note": "2D shoulder/elbow/wrist drives mid/tip; 3D forward uses elbow as the base signal with wrist as a small assist for root.",
+    "look_h": {
+      "formula": "clamp(deg(face_yaw_2d) * look_h_gain, -look_h_limit, look_h_limit)",
+      "source": "2D nose offset relative to eye midpoint",
+      "head_yaw_deg": 7.8426,
+      "look_h_gain": 1.0,
+      "value": 7.8426
+    },
+    "look_v": {
+      "formula": "0.0",
+      "source": "disabled in the simplified mapping",
+      "value": 0.0
+    },
+    "look_tilt": {
+      "formula": "0.0",
+      "source": "disabled in the simplified mapping",
+      "head_roll_deg": -16.9987,
+      "value": 0.0
+    },
+    "left_h": {
+      "formula": "clamp(hand_h_gain * right_forward, -hand_h_limit, hand_h_limit)",
+      "source": "human right arm forward from 3D depth, elbow-led with wrist assist",
+      "right_forward": 0.258013,
+      "hand_h_gain": 140.0,
+      "value": 36.1219
+    },
+    "left_v": {
+      "formula": "clamp(upperarm_lift_gain * right_lift, hand_v_min, hand_v_max)",
+      "source": "human right upper arm lift from 2D shoulder->elbow",
+      "right_lift": -1.493812,
+      "upperarm_lift_gain": 240.0,
+      "value": -60.0
+    },
+    "left_wingtip": {
+      "formula": "clamp(forearm_lift_gain * right_forearm_lift, -wingtip_limit, wingtip_limit)",
+      "source": "human right forearm lift from 2D elbow->wrist",
+      "right_forearm_lift": 0.739743,
+      "forearm_lift_gain": 180.0,
+      "value": 40.0
+    },
+    "right_h": {
+      "formula": "clamp(hand_h_gain * left_forward, -hand_h_limit, hand_h_limit)",
+      "source": "human left arm forward from 3D depth, elbow-led with wrist assist",
+      "left_forward": 0.141889,
+      "hand_h_gain": 140.0,
+      "value": 19.8644
+    },
+    "right_v": {
+      "formula": "clamp(upperarm_lift_gain * left_lift, hand_v_min, hand_v_max)",
+      "source": "human left upper arm lift from 2D shoulder->elbow",
+      "left_lift": -1.07526,
+      "upperarm_lift_gain": 240.0,
+      "value": -60.0
+    },
+    "right_wingtip": {
+      "formula": "clamp(forearm_lift_gain * left_forearm_lift, -wingtip_limit, wingtip_limit)",
+      "source": "human left forearm lift from 2D elbow->wrist",
+      "left_forearm_lift": -0.811526,
+      "forearm_lift_gain": 180.0,
+      "value": -40.0
+    }
+  },
+  "unified_segment": {
+    "look_h": 7.8426,
+    "look_v": 0.0,
+    "look_tilt": 0.0,
+    "left_h": 36.1219,
+    "left_v": -60.0,
+    "left_wingtip": 40.0,
+    "right_h": 19.8644,
+    "right_v": -60.0,
+    "right_wingtip": -40.0,
+    "duration": 0.16666666666666666,
+    "repeat_count": 1
+  },
+  "robot_step": {
+    "neck": {
+      "type": "neek",
+      "priority": 50,
+      "cmd_hed": {
+        "angular_y": 0.0,
+        "angular_z": 105.685
+      }
+    },
+    "pose": {
+      "l_root": 8.83,
+      "r_root": 4.856,
+      "l_mid": -9.3,
+      "r_mid": -9.3,
+      "l_tip": 20.0,
+      "r_tip": -19.5
+    },
+    "first_exported_step": {
+      "step_index": 1,
+      "segment_index": 1,
+      "segment_repeat_index": 1,
+      "neck": {
+        "type": "neek",
+        "priority": 50,
+        "cmd_hed": {
+          "angular_y": 0.0,
+          "angular_z": 105.685
+        }
+      },
+      "pose": {
+        "l_root": 8.83,
+        "r_root": 4.856,
+        "l_mid": -9.3,
+        "r_mid": -9.3,
+        "l_tip": 20.0,
+        "r_tip": -19.5
+      }
+    }
+  },
+  "robot_breakdown": {
+    "neck.angular_y": {
+      "formula": "clamp(look_v * robot_neck_y_gain, robot_neck_y_min, robot_neck_y_max)",
+      "look_v": 0.0,
+      "robot_neck_y_gain": 2.0,
+      "value": 0.0
+    },
+    "neck.angular_z": {
+      "formula": "clamp(robot_neck_z_zero + look_h * robot_neck_z_gain, robot_neck_z_min, robot_neck_z_max)",
+      "look_h": 7.8426,
+      "robot_neck_z_zero": 90.0,
+      "robot_neck_z_gain": 2.0,
+      "value": 105.685
+    },
+    "l_root": {
+      "formula": "clamp(scale_signed(left_h, hand_h_limit -> robot_wing_root) * 3, robot_wing_root_min, robot_wing_root_max)",
+      "left_h": 36.1219,
+      "value": 8.83
+    },
+    "r_root": {
+      "formula": "clamp(scale_signed(right_h, hand_h_limit -> robot_wing_root) * 3, robot_wing_root_min, robot_wing_root_max)",
+      "right_h": 19.8644,
+      "value": 4.856
+    },
+    "l_mid": {
+      "formula": "scale_signed(left_v, hand_v range -> robot_wing_mid)",
+      "left_v": -60.0,
+      "value": -9.3
+    },
+    "r_mid": {
+      "formula": "scale_signed(right_v, hand_v range -> robot_wing_mid)",
+      "right_v": -60.0,
+      "value": -9.3
+    },
+    "l_tip": {
+      "formula": "scale_signed(left_wingtip, wingtip_limit -> robot_wing_tip)",
+      "left_wingtip": 40.0,
+      "value": 20.0
+    },
+    "r_tip": {
+      "formula": "scale_signed(right_wingtip, wingtip_limit -> robot_wing_tip)",
+      "right_wingtip": -40.0,
+      "value": -19.5
+    }
+  },
+  "export_files": {
+    "action_commands_json": "/home/yrz/video2act/outputs/debug_image/img2/img2_action_commands.json",
+    "action_channels_txt": "/home/yrz/video2act/outputs/debug_image/img2/img2_action_channels.txt",
+    "robot_commands_json": "/home/yrz/video2act/outputs/debug_image/img2/img2_robot_commands.json",
+    "debug_json": "/home/yrz/video2act/outputs/debug_image/img2/img2_debug.json",
+    "debug_overlay_png": "/home/yrz/video2act/outputs/debug_image/img2/img2_debug_overlay.png"
+  }
+}

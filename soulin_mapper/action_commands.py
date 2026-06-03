@@ -52,6 +52,14 @@ class ActionCommandMapperConfig:
     wingtip_gain: float = 1.2
     human_hand_v_offset: float = 28.0
     human_hand_v_gain: float = 240.0
+    human_head_lift_neutral: float = 0.25
+    human_forearm_lift_gain: float = 180.0
+    human_forward_deadzone: float = 0.03
+    human_forward_wrist_assist_gain: float = 0.35
+    human_forward_lift_suppression_start: float = 0.08
+    human_forward_upperarm_lift_suppression_gain: float = 3.5
+    human_forward_forearm_lift_suppression_gain: float = 7.0
+    human_down_arm_forward_suppression_lift: float = -0.35
     fore_asym_tilt_gain: float = 10.0
     merge_h_threshold: float = 6.0
     merge_v_threshold: float = 6.0
@@ -83,6 +91,7 @@ class ActionCommandMapperConfig:
     human_expressive_hand_h_gain: float = 175.0
     human_expressive_hand_v_offset: float = 38.0
     human_expressive_hand_v_gain: float = 280.0
+    human_expressive_forearm_lift_gain: float = 220.0
     human_expressive_wingtip_gain: float = 1.6
     playful_head_yaw_gain: float = 0.55
     playful_head_gait_lift_gain: float = 18.0
@@ -104,10 +113,10 @@ class ActionCommandMapperConfig:
     robot_neck_z_gain: float = 2.0
     robot_wing_root_min: float = -11.0
     robot_wing_root_max: float = 11.0
-    robot_wing_mid_min: float = -9.3
-    robot_wing_mid_max: float = 17.0
-    robot_wing_tip_min: float = -19.5
-    robot_wing_tip_max: float = 20.0
+    robot_wing_mid_min: float = -8.3
+    robot_wing_mid_max: float = 16.0
+    robot_wing_tip_min: float = -18.5
+    robot_wing_tip_max: float = 19.0
     robot_repeat_unit_seconds: float = 0.5
 
 
@@ -151,9 +160,19 @@ class HumanPoseFeatures:
     right_lift: float
     left_raise: float
     right_raise: float
+    left_forearm_lift: float
+    right_forearm_lift: float
     left_bend: float | None
     right_bend: float | None
     arm_asymmetry: float
+
+
+@dataclass
+class RobotMotionStep:
+    step_index: int
+    timestamp: float
+    neck: dict[str, float]
+    pose: dict[str, float]
 
 
 class ActionCommandMapper:
@@ -271,93 +290,46 @@ class ActionCommandMapper:
             raise ValueError("Input sequence must contain a non-empty frames list.")
 
         fps = infer_fps(sequence)
-        keypoint_names = sequence.get("keypoint_names")
-        schema = sequence.get("schema")
+        stream = self.begin_human_stream(
+            source_name=str(sequence.get("name", "sequence")),
+            source_schema=str(sequence.get("schema", "human_mediapipe")),
+            fps=fps,
+            keypoint_names=sequence.get("keypoint_names"),
+        )
+        for frame in frames:
+            stream.consume_frame(frame)
+        return stream.finalize()
 
-        canonical_frames: list[dict[str, Keypoint]] = []
-        pose_frames: list[HumanPoseFeatures] = []
-        prev_pose: HumanPoseFeatures | None = None
-
-        for index, frame in enumerate(frames):
-            timestamp = float(frame.get("t", index / fps))
-            keypoints = canonicalize_keypoints(
-                frame.get("keypoints", frame),
-                keypoint_names=keypoint_names,
-                schema=schema,
-            )
-            pose = self._extract_human_pose(
-                keypoints,
-                timestamp=timestamp,
-                prev_pose=prev_pose,
-            )
-            canonical_frames.append(keypoints)
-            pose_frames.append(pose)
-            prev_pose = pose
-
-        baselines = self._compute_human_baselines(pose_frames)
-        command_frames: list[CommandFrame] = []
-        prev_command: CommandFrame | None = None
-        for pose in pose_frames:
-            if self.config.mapping_strategy == "expressive":
-                command = self._human_frame_to_commands_expressive(
-                    timestamp=pose.timestamp,
-                    pose=pose,
-                    baselines=baselines,
-                )
-            else:
-                command = self._human_frame_to_commands_direct(
-                    timestamp=pose.timestamp,
-                    pose=pose,
-                    baselines=baselines,
-                )
-            if self.config.mapping_strategy in {"stable", "expressive"}:
-                command = self._stabilize_human_command_frame(command, prev_command)
-            command_frames.append(command)
-            prev_command = command
-
-        navigation = NavigationCommand(
-            x=0.0,
-            y=0.0,
-            z=0.0,
-            speed=0.0,
-            path_type="straight",
+    def begin_human_stream(
+        self,
+        *,
+        source_name: str,
+        source_schema: str,
+        fps: float,
+        keypoint_names: list[str] | None = None,
+    ) -> "_HumanExportStream":
+        return _HumanExportStream(
+            mapper=self,
+            source_name=source_name,
+            source_schema=source_schema,
+            fps=fps,
+            keypoint_names=keypoint_names,
         )
 
-        segments = self._segment_frames(command_frames, fps=fps)
-        unified_segments = self._segment_frames_unified(command_frames, fps=fps)
-        channel_lines = self._segments_to_lines(segments)
-        channel_lines["wait"] = ""
-        parser_ready = "\n".join(
-            [
-                "empty",
-                channel_lines["look"] or "empty",
-                channel_lines["waveleft"] or "empty",
-                channel_lines["waveright"] or "empty",
-                channel_lines["wait"] or "empty",
-                navigation.path_type,
-            ]
-        ) + "\n"
-
-        return {
-            "source_name": sequence.get("name", "sequence"),
-            "source_schema": sequence.get("schema", "human_mediapipe"),
-            "fps": round(fps, 6),
-            "segment_duration": self.config.segment_duration,
-            "mapping_strategy": self.config.mapping_strategy,
-            "navigation_enabled": False,
-            "config": asdict(self.config),
-            "navigation": asdict(navigation),
-            "frames": [asdict(frame) for frame in command_frames],
-            "segments": segments,
-            "unified_segments": unified_segments,
-            "channels": channel_lines,
-            "parser_ready_text": parser_ready,
-            "robot_motion": self._build_robot_motion_export(
-                unified_segments,
-                source_name=sequence.get("name", "sequence"),
-                fps=fps,
-            ),
-        }
+    def _human_pose_to_command(self, pose: HumanPoseFeatures, previous: CommandFrame | None) -> CommandFrame:
+        if self.config.mapping_strategy == "expressive":
+            command = self._human_frame_to_commands_expressive(
+                timestamp=pose.timestamp,
+                pose=pose,
+            )
+        else:
+            command = self._human_frame_to_commands_direct(
+                timestamp=pose.timestamp,
+                pose=pose,
+            )
+        if self.config.mapping_strategy in {"stable", "expressive"}:
+            command = self._stabilize_human_command_frame(command, previous)
+        return command
 
     def export_file(self, input_path: str | Path, output_dir: str | Path, *, loader: str = "json") -> dict[str, Any]:
         source = Path(input_path)
@@ -528,212 +500,239 @@ class ActionCommandMapper:
             path_type="straight",
         )
 
-    def _compute_human_baselines(self, pose_frames: list[HumanPoseFeatures]) -> dict[str, dict[str, float]]:
-        baselines = {
-            "left": {"lift": -0.55, "bend": 20.0},
-            "right": {"lift": -0.55, "bend": 20.0},
-            "head": {"lift": 0.25, "tilt": 0.0},
-        }
-        left_lifts = [pose.left_lift for pose in pose_frames]
-        right_lifts = [pose.right_lift for pose in pose_frames]
-        left_bends = [pose.left_bend for pose in pose_frames if pose.left_bend is not None]
-        right_bends = [pose.right_bend for pose in pose_frames if pose.right_bend is not None]
-        head_lifts = [pose.head_lift for pose in pose_frames]
-        head_tilts = [math.degrees(pose.head_roll) for pose in pose_frames]
-
-        if left_lifts:
-            baselines["left"]["lift"] = statistics.median(left_lifts)
-        if right_lifts:
-            baselines["right"]["lift"] = statistics.median(right_lifts)
-        if left_bends:
-            baselines["left"]["bend"] = statistics.median(left_bends)
-        if right_bends:
-            baselines["right"]["bend"] = statistics.median(right_bends)
-        if head_lifts:
-            baselines["head"]["lift"] = statistics.median(head_lifts)
-        if head_tilts:
-            baselines["head"]["tilt"] = statistics.median(head_tilts)
-        return baselines
-
     def _extract_human_pose(
         self,
         keypoints: dict[str, Keypoint],
         *,
         timestamp: float,
         prev_pose: HumanPoseFeatures | None,
+        world_keypoints: dict[str, Keypoint] | None = None,
     ) -> HumanPoseFeatures:
-        left_shoulder = self._point3(keypoints, "left_shoulder")
-        right_shoulder = self._point3(keypoints, "right_shoulder")
-        left_hip = self._point3(keypoints, "left_hip")
-        right_hip = self._point3(keypoints, "right_hip")
+        world_points = world_keypoints or keypoints
+        left_shoulder_2d = self._point(keypoints, "left_shoulder")
+        right_shoulder_2d = self._point(keypoints, "right_shoulder")
+        left_elbow_2d = self._point(keypoints, "left_elbow")
+        right_elbow_2d = self._point(keypoints, "right_elbow")
+        left_wrist_2d = self._point(keypoints, "left_front_paw")
+        right_wrist_2d = self._point(keypoints, "right_front_paw")
 
-        shoulder_center = midpoint3(left_shoulder, right_shoulder) if left_shoulder and right_shoulder else None
-        hip_center = midpoint3(left_hip, right_hip) if left_hip and right_hip else None
-        torso_center = midpoint3(shoulder_center, hip_center) if shoulder_center and hip_center else first_available3(
-            shoulder_center,
-            hip_center,
+        left_shoulder_3d = self._point3(world_points, "left_shoulder")
+        right_shoulder_3d = self._point3(world_points, "right_shoulder")
+        left_elbow_3d = self._point3(world_points, "left_elbow")
+        right_elbow_3d = self._point3(world_points, "right_elbow")
+        left_wrist_3d = self._point3(world_points, "left_front_paw")
+        right_wrist_3d = self._point3(world_points, "right_front_paw")
+
+        shoulder_center_2d = (
+            ((left_shoulder_2d[0] + right_shoulder_2d[0]) * 0.5, (left_shoulder_2d[1] + right_shoulder_2d[1]) * 0.5)
+            if left_shoulder_2d and right_shoulder_2d
+            else first_available3(
+                (left_shoulder_2d[0], left_shoulder_2d[1], 0.0) if left_shoulder_2d else None,
+                (right_shoulder_2d[0], right_shoulder_2d[1], 0.0) if right_shoulder_2d else None,
+            )
+        )
+        shoulder_center_3d = midpoint3(left_shoulder_3d, right_shoulder_3d) if left_shoulder_3d and right_shoulder_3d else first_available3(
+            left_shoulder_3d,
+            right_shoulder_3d,
         )
 
-        default_up = prev_pose.up_axis if prev_pose else (0.0, 1.0, 0.0)
-        default_side = prev_pose.side_axis if prev_pose else (1.0, 0.0, 0.0)
-        default_forward = prev_pose.forward_axis if prev_pose else (0.0, 0.0, 1.0)
+        shoulder_span_2d = self._point_distance_2d(left_shoulder_2d, right_shoulder_2d)
+        if shoulder_span_2d is None or shoulder_span_2d < 1e-3:
+            shoulder_span_2d = prev_pose.torso_length if prev_pose else 0.18
+        torso_length = max(shoulder_span_2d, 1e-3)
 
-        if shoulder_center and hip_center:
-            up_axis = self._unit3(sub3(shoulder_center, hip_center), fallback=default_up)
-            torso_length = max(self._norm3(sub3(shoulder_center, hip_center)), 1e-3)
-        else:
-            up_axis = default_up
-            torso_length = prev_pose.torso_length if prev_pose else 1.0
+        shoulder_span_3d = self._point_distance_3d(left_shoulder_3d, right_shoulder_3d)
+        if shoulder_span_3d is None or shoulder_span_3d < 1e-3:
+            shoulder_span_3d = max(torso_length, 1e-3)
 
-        if left_shoulder and right_shoulder:
-            side_vector = sub3(right_shoulder, left_shoulder)
-            side_vector = self._project_to_plane3(side_vector, up_axis)
-            side_axis = self._unit3(side_vector, fallback=default_side)
-        else:
-            side_axis = default_side
-
-        candidate_forward = cross3(up_axis, side_axis)
-        candidate_forward = self._unit3(candidate_forward, fallback=default_forward)
-
-        neck = first_available3(
-            self._point3(keypoints, "neck"),
-            shoulder_center,
-            torso_center,
+        head_yaw = self._human_head_yaw_from_face_2d(
+            keypoints,
+            default=(prev_pose.head_yaw if prev_pose else 0.0),
         )
-        nose = self._point3(keypoints, "nose")
-        head_hint = sub3(nose, neck) if nose and neck else default_forward
-        head_hint = self._project_to_plane3(head_hint, up_axis)
-        if self._norm3(head_hint) > 1e-6 and self._dot3(head_hint, candidate_forward) < 0.0:
-            candidate_forward = (-candidate_forward[0], -candidate_forward[1], -candidate_forward[2])
-        forward_axis = candidate_forward
+        head_roll = self._human_head_roll_from_face_2d(
+            keypoints,
+            default=(prev_pose.head_roll if prev_pose else 0.0),
+        )
 
-        if nose and neck:
-            head_vector = sub3(nose, neck)
-        else:
-            head_vector = add3(forward_axis, scale3(up_axis, 0.25))
-        head_axis = self._unit3(head_vector, fallback=add3(forward_axis, scale3(up_axis, 0.15)))
+        left_lift = self._human_lift_measure_2d(
+            left_shoulder_2d,
+            left_elbow_2d,
+            scale=torso_length,
+            default=(prev_pose.left_lift if prev_pose else 0.0),
+        )
+        right_lift = self._human_lift_measure_2d(
+            right_shoulder_2d,
+            right_elbow_2d,
+            scale=torso_length,
+            default=(prev_pose.right_lift if prev_pose else 0.0),
+        )
+        left_forearm_lift = self._human_lift_measure_2d(
+            left_elbow_2d,
+            left_wrist_2d,
+            scale=torso_length,
+            default=(prev_pose.left_forearm_lift if prev_pose else 0.0),
+        )
+        right_forearm_lift = self._human_lift_measure_2d(
+            right_elbow_2d,
+            right_wrist_2d,
+            scale=torso_length,
+            default=(prev_pose.right_forearm_lift if prev_pose else 0.0),
+        )
 
-        head_forward = self._dot3(head_axis, forward_axis)
-        head_side = self._dot3(head_axis, side_axis)
-        head_up = self._dot3(head_axis, up_axis)
-        head_yaw = math.atan2(head_side, max(abs(head_forward), 1e-8))
+        left_forward = self._human_forward_measure_3d(
+            left_shoulder_3d,
+            left_elbow_3d,
+            left_wrist_3d,
+            scale=shoulder_span_3d,
+            default=(prev_pose.left_forward if prev_pose else 0.0),
+        )
+        right_forward = self._human_forward_measure_3d(
+            right_shoulder_3d,
+            right_elbow_3d,
+            right_wrist_3d,
+            scale=shoulder_span_3d,
+            default=(prev_pose.right_forward if prev_pose else 0.0),
+        )
 
-        eye_left = self._point3(keypoints, "left_eye")
-        eye_right = self._point3(keypoints, "right_eye")
-        ear_left = self._point3(keypoints, "left_ear")
-        ear_right = self._point3(keypoints, "right_ear")
-        tilt_left = eye_left or ear_left
-        tilt_right = eye_right or ear_right
-        if tilt_left and tilt_right:
-            tilt_vector = sub3(tilt_right, tilt_left)
-            tilt_side = self._dot3(tilt_vector, side_axis)
-            tilt_up = self._dot3(tilt_vector, up_axis)
-            head_roll = math.atan2(tilt_up, max(abs(tilt_side), 1e-8))
-        else:
-            head_roll = 0.0
-
-        if nose and neck:
-            head_lift = self._dot3(sub3(nose, neck), up_axis) / max(torso_length, 1e-6)
-        else:
-            head_lift = prev_pose.head_lift if prev_pose else 0.25
-
-        left_wrist = self._point3(keypoints, "left_front_paw")
-        right_wrist = self._point3(keypoints, "right_front_paw")
-        left_elbow = self._point3(keypoints, "left_elbow")
-        right_elbow = self._point3(keypoints, "right_elbow")
-
-        left_forward, left_lift = self._human_arm_measures(left_shoulder, left_wrist, forward_axis, up_axis, torso_length, prev_pose.left_forward if prev_pose else 0.0, prev_pose.left_lift if prev_pose else -0.5)
-        right_forward, right_lift = self._human_arm_measures(right_shoulder, right_wrist, forward_axis, up_axis, torso_length, prev_pose.right_forward if prev_pose else 0.0, prev_pose.right_lift if prev_pose else -0.5)
         left_raise = left_lift
         right_raise = right_lift
-
-        left_bend = self._elbow_bend_deg(left_shoulder, left_elbow, left_wrist)
-        right_bend = self._elbow_bend_deg(right_shoulder, right_elbow, right_wrist)
-        arm_asymmetry = clamp((left_raise - right_raise) * 1.5, -1.0, 1.0)
+        left_bend = self._elbow_bend_deg(left_shoulder_2d, left_elbow_2d, left_wrist_2d)
+        right_bend = self._elbow_bend_deg(right_shoulder_2d, right_elbow_2d, right_wrist_2d)
+        arm_asymmetry = clamp(left_lift - right_lift, -1.0, 1.0)
 
         return HumanPoseFeatures(
             timestamp=timestamp,
             torso_length=torso_length,
-            torso_center=torso_center,
-            forward_axis=forward_axis,
-            side_axis=side_axis,
-            up_axis=up_axis,
+            torso_center=shoulder_center_3d,
+            forward_axis=(0.0, 0.0, 1.0),
+            side_axis=(1.0, 0.0, 0.0),
+            up_axis=(0.0, -1.0, 0.0),
             head_yaw=head_yaw,
             head_roll=head_roll,
-            head_lift=head_lift,
+            head_lift=self.config.human_head_lift_neutral,
             left_forward=left_forward,
             right_forward=right_forward,
             left_lift=left_lift,
             right_lift=right_lift,
             left_raise=left_raise,
             right_raise=right_raise,
+            left_forearm_lift=left_forearm_lift,
+            right_forearm_lift=right_forearm_lift,
             left_bend=left_bend,
             right_bend=right_bend,
             arm_asymmetry=arm_asymmetry,
         )
+
+    @staticmethod
+    def _point_distance_2d(first: Point | None, second: Point | None) -> float | None:
+        if not first or not second:
+            return None
+        return math.hypot(second[0] - first[0], second[1] - first[1])
+
+    @staticmethod
+    def _point_distance_3d(first: Point3 | None, second: Point3 | None) -> float | None:
+        if not first or not second:
+            return None
+        return math.sqrt(
+            (second[0] - first[0]) * (second[0] - first[0])
+            + (second[1] - first[1]) * (second[1] - first[1])
+            + (second[2] - first[2]) * (second[2] - first[2])
+        )
+
+    @staticmethod
+    def _human_lift_measure_2d(
+        start: Point | None,
+        end: Point | None,
+        *,
+        scale: float,
+        default: float,
+    ) -> float:
+        if not start or not end:
+            return default
+        return (start[1] - end[1]) / max(scale, 1e-6)
+
+    def _human_forward_measure_3d(
+        self,
+        shoulder: Point3 | None,
+        elbow: Point3 | None,
+        wrist: Point3 | None,
+        *,
+        scale: float,
+        default: float,
+    ) -> float:
+        if shoulder is None:
+            return default
+        scale = max(scale, 1e-6)
+        elbow_raw = None if elbow is None else (shoulder[2] - elbow[2]) / scale
+        wrist_raw = None if wrist is None else (shoulder[2] - wrist[2]) / scale
+        if elbow_raw is None and wrist_raw is None:
+            return default
+
+        if elbow_raw is None:
+            raw = wrist_raw
+        elif wrist_raw is None:
+            raw = elbow_raw
+        else:
+            wrist_bonus = max(0.0, wrist_raw - elbow_raw)
+            raw = elbow_raw + self.config.human_forward_wrist_assist_gain * wrist_bonus
+
+        deadzone = self.config.human_forward_deadzone
+        if abs(raw) <= deadzone:
+            return 0.0
+        adjusted = math.copysign(abs(raw) - deadzone, raw)
+        return clamp(adjusted, -1.0, 1.0)
+
+    def _human_head_yaw_from_face_2d(
+        self,
+        keypoints: dict[str, Keypoint],
+        *,
+        default: float,
+    ) -> float:
+        nose = self._point(keypoints, "nose")
+        left_eye = self._point(keypoints, "left_eye")
+        right_eye = self._point(keypoints, "right_eye")
+        if not nose or not left_eye or not right_eye:
+            return default
+        eye_center = ((left_eye[0] + right_eye[0]) * 0.5, (left_eye[1] + right_eye[1]) * 0.5)
+        eye_span = abs(left_eye[0] - right_eye[0])
+        if eye_span < 1e-6:
+            return default
+        normalized_offset = clamp((nose[0] - eye_center[0]) / eye_span, -1.0, 1.0)
+        return normalized_offset * 0.35
+
+    def _human_head_roll_from_face_2d(
+        self,
+        keypoints: dict[str, Keypoint],
+        *,
+        default: float,
+    ) -> float:
+        left_eye = self._point(keypoints, "left_eye")
+        right_eye = self._point(keypoints, "right_eye")
+        left_shoulder = self._point(keypoints, "left_shoulder")
+        right_shoulder = self._point(keypoints, "right_shoulder")
+        if not left_eye or not right_eye:
+            return default
+        eye_angle = math.atan2(right_eye[1] - left_eye[1], right_eye[0] - left_eye[0])
+        if left_shoulder and right_shoulder:
+            shoulder_angle = math.atan2(right_shoulder[1] - left_shoulder[1], right_shoulder[0] - left_shoulder[0])
+        else:
+            shoulder_angle = 0.0
+        return clamp(eye_angle - shoulder_angle, -0.5, 0.5)
 
     def _human_frame_to_commands_direct(
         self,
         *,
         timestamp: float,
         pose: HumanPoseFeatures,
-        baselines: dict[str, dict[str, float]],
     ) -> CommandFrame:
-        head_lift_delta = pose.head_lift - baselines["head"]["lift"]
-        look_h = clamp(math.degrees(pose.head_yaw), -self.config.look_h_limit, self.config.look_h_limit)
-        look_v = clamp(
-            140.0 * max(0.0, head_lift_delta - self.config.human_look_v_deadzone),
-            0.0,
-            self.config.look_v_limit,
-        )
-        look_tilt = clamp(
-            math.degrees(pose.head_roll) - baselines["head"]["tilt"] + 8.0 * pose.arm_asymmetry,
-            -self.config.look_tilt_limit,
-            self.config.look_tilt_limit,
-        )
-        mirrored_left_h = clamp(
-            self.config.hand_horizontal_gain * pose.right_forward,
-            -self.config.hand_h_limit,
-            self.config.hand_h_limit,
-        )
-        mirrored_right_h = clamp(
-            self.config.hand_horizontal_gain * pose.left_forward,
-            -self.config.hand_h_limit,
-            self.config.hand_h_limit,
-        )
-        mirrored_left_v = clamp(
-            self.config.human_hand_v_offset + self.config.human_hand_v_gain * pose.right_raise,
-            self.config.hand_v_min,
-            self.config.hand_v_max,
-        )
-        mirrored_right_v = clamp(
-            self.config.human_hand_v_offset + self.config.human_hand_v_gain * pose.left_raise,
-            self.config.hand_v_min,
-            self.config.hand_v_max,
-        )
-        left_bend = pose.left_bend if pose.left_bend is not None else baselines["left"]["bend"]
-        right_bend = pose.right_bend if pose.right_bend is not None else baselines["right"]["bend"]
-        mirrored_left_wingtip = clamp(
-            self.config.wingtip_gain * (right_bend - baselines["right"]["bend"]),
-            -self.config.wingtip_limit,
-            self.config.wingtip_limit,
-        )
-        mirrored_right_wingtip = clamp(
-            self.config.wingtip_gain * (left_bend - baselines["left"]["bend"]),
-            -self.config.wingtip_limit,
-            self.config.wingtip_limit,
-        )
-        return CommandFrame(
-            t=round(timestamp, 6),
-            look_h=round(look_h, 4),
-            look_v=round(look_v, 4),
-            look_tilt=round(look_tilt, 4),
-            left_h=round(mirrored_left_h, 4),
-            left_v=round(mirrored_left_v, 4),
-            left_wingtip=round(mirrored_left_wingtip, 4),
-            right_h=round(mirrored_right_h, 4),
-            right_v=round(mirrored_right_v, 4),
-            right_wingtip=round(mirrored_right_wingtip, 4),
+        return self._human_frame_to_commands_simple(
+            timestamp=timestamp,
+            pose=pose,
+            look_h_gain=1.0,
+            hand_h_gain=self.config.hand_horizontal_gain,
+            upperarm_lift_gain=self.config.human_hand_v_gain,
+            forearm_lift_gain=self.config.human_forearm_lift_gain,
+            look_tilt_gain=1.0,
         )
 
     def _human_frame_to_commands_expressive(
@@ -741,56 +740,92 @@ class ActionCommandMapper:
         *,
         timestamp: float,
         pose: HumanPoseFeatures,
-        baselines: dict[str, dict[str, float]],
     ) -> CommandFrame:
-        head_lift_delta = pose.head_lift - baselines["head"]["lift"]
+        return self._human_frame_to_commands_simple(
+            timestamp=timestamp,
+            pose=pose,
+            look_h_gain=self.config.human_expressive_look_h_gain,
+            hand_h_gain=self.config.human_expressive_hand_h_gain,
+            upperarm_lift_gain=self.config.human_expressive_hand_v_gain,
+            forearm_lift_gain=self.config.human_expressive_forearm_lift_gain,
+            look_tilt_gain=self.config.human_expressive_look_tilt_gain,
+        )
+
+    def _human_frame_to_commands_simple(
+        self,
+        *,
+        timestamp: float,
+        pose: HumanPoseFeatures,
+        look_h_gain: float,
+        hand_h_gain: float,
+        upperarm_lift_gain: float,
+        forearm_lift_gain: float,
+        look_tilt_gain: float,
+    ) -> CommandFrame:
         look_h = clamp(
-            math.degrees(pose.head_yaw) * self.config.human_expressive_look_h_gain,
+            math.degrees(pose.head_yaw) * look_h_gain,
             -self.config.look_h_limit,
             self.config.look_h_limit,
         )
-        look_v = clamp(
-            self.config.human_expressive_look_v_offset
-            + self.config.human_expressive_look_v_gain * max(0.0, head_lift_delta - self.config.human_expressive_look_v_deadzone),
-            0.0,
-            self.config.look_v_limit,
+        look_v = 0.0
+        look_tilt = 0.0
+        right_forward = self._suppress_down_arm_forward(
+            pose.right_forward,
+            upper_lift=pose.right_lift,
+            forearm_lift=pose.right_forearm_lift,
         )
-        look_tilt = clamp(
-            self.config.human_expressive_look_tilt_gain
-            * (math.degrees(pose.head_roll) - baselines["head"]["tilt"])
-            + self.config.human_expressive_look_tilt_asym_gain * pose.arm_asymmetry,
-            -self.config.look_tilt_limit,
-            self.config.look_tilt_limit,
+        left_forward = self._suppress_down_arm_forward(
+            pose.left_forward,
+            upper_lift=pose.left_lift,
+            forearm_lift=pose.left_forearm_lift,
         )
         mirrored_left_h = clamp(
-            self.config.human_expressive_hand_h_gain * pose.right_forward,
+            hand_h_gain * right_forward,
             -self.config.hand_h_limit,
             self.config.hand_h_limit,
         )
         mirrored_right_h = clamp(
-            self.config.human_expressive_hand_h_gain * pose.left_forward,
+            hand_h_gain * left_forward,
             -self.config.hand_h_limit,
             self.config.hand_h_limit,
         )
+        right_lift = self._suppress_forward_projected_lift(
+            pose.right_lift,
+            right_forward,
+            gain=self.config.human_forward_upperarm_lift_suppression_gain,
+        )
+        left_lift = self._suppress_forward_projected_lift(
+            pose.left_lift,
+            left_forward,
+            gain=self.config.human_forward_upperarm_lift_suppression_gain,
+        )
+        right_forearm_lift = self._suppress_forward_projected_lift(
+            pose.right_forearm_lift,
+            right_forward,
+            gain=self.config.human_forward_forearm_lift_suppression_gain,
+        )
+        left_forearm_lift = self._suppress_forward_projected_lift(
+            pose.left_forearm_lift,
+            left_forward,
+            gain=self.config.human_forward_forearm_lift_suppression_gain,
+        )
         mirrored_left_v = clamp(
-            self.config.human_expressive_hand_v_offset + self.config.human_expressive_hand_v_gain * pose.right_raise,
+            upperarm_lift_gain * right_lift,
             self.config.hand_v_min,
             self.config.hand_v_max,
         )
         mirrored_right_v = clamp(
-            self.config.human_expressive_hand_v_offset + self.config.human_expressive_hand_v_gain * pose.left_raise,
+            upperarm_lift_gain * left_lift,
             self.config.hand_v_min,
             self.config.hand_v_max,
         )
-        left_bend = pose.left_bend if pose.left_bend is not None else baselines["left"]["bend"]
-        right_bend = pose.right_bend if pose.right_bend is not None else baselines["right"]["bend"]
         mirrored_left_wingtip = clamp(
-            self.config.human_expressive_wingtip_gain * (right_bend - baselines["right"]["bend"]),
+            forearm_lift_gain * right_forearm_lift,
             -self.config.wingtip_limit,
             self.config.wingtip_limit,
         )
         mirrored_right_wingtip = clamp(
-            self.config.human_expressive_wingtip_gain * (left_bend - baselines["left"]["bend"]),
+            forearm_lift_gain * left_forearm_lift,
             -self.config.wingtip_limit,
             self.config.wingtip_limit,
         )
@@ -806,6 +841,22 @@ class ActionCommandMapper:
             right_v=round(mirrored_right_v, 4),
             right_wingtip=round(mirrored_right_wingtip, 4),
         )
+
+    def _suppress_forward_projected_lift(self, lift: float, forward: float, *, gain: float) -> float:
+        if lift <= 0.0:
+            return lift
+        over_forward = max(0.0, forward - self.config.human_forward_lift_suppression_start)
+        if over_forward <= 0.0:
+            return lift
+        return max(0.0, lift - over_forward * gain)
+
+    def _suppress_down_arm_forward(self, forward: float, *, upper_lift: float, forearm_lift: float) -> float:
+        if forward <= 0.0:
+            return forward
+        threshold = self.config.human_down_arm_forward_suppression_lift
+        if upper_lift <= threshold and forearm_lift <= threshold:
+            return 0.0
+        return forward
 
     def _frame_to_commands_direct(
         self,
@@ -998,7 +1049,7 @@ class ActionCommandMapper:
 
         look_h = self._stabilize_scalar(
             previous.look_h,
-            current.look_h * 0.72,
+            current.look_h,
             alpha=self.config.human_stable_look_alpha,
             delta_limit=self.config.stable_look_delta_limit,
         )
@@ -1010,45 +1061,45 @@ class ActionCommandMapper:
         )
         look_tilt = self._stabilize_scalar(
             previous.look_tilt,
-            current.look_tilt * 0.75,
+            current.look_tilt,
             alpha=self.config.human_stable_look_alpha,
             delta_limit=self.config.stable_look_delta_limit,
         )
 
         left_h = self._stabilize_scalar(
             previous.left_h,
-            current.left_h * 0.85,
+            current.left_h,
             alpha=self.config.human_stable_hand_alpha,
             delta_limit=self.config.stable_hand_delta_limit,
         )
         left_v = self._stabilize_scalar(
             previous.left_v,
-            current.left_v * 0.9,
+            current.left_v,
             alpha=self.config.human_stable_hand_alpha,
             delta_limit=self.config.stable_hand_delta_limit,
         )
         left_wingtip = self._stabilize_scalar(
             previous.left_wingtip,
-            current.left_wingtip * 0.8,
+            current.left_wingtip,
             alpha=self.config.human_stable_wingtip_alpha,
             delta_limit=self.config.stable_wingtip_delta_limit,
         )
 
         right_h = self._stabilize_scalar(
             previous.right_h,
-            current.right_h * 0.85,
+            current.right_h,
             alpha=self.config.human_stable_hand_alpha,
             delta_limit=self.config.stable_hand_delta_limit,
         )
         right_v = self._stabilize_scalar(
             previous.right_v,
-            current.right_v * 0.9,
+            current.right_v,
             alpha=self.config.human_stable_hand_alpha,
             delta_limit=self.config.stable_hand_delta_limit,
         )
         right_wingtip = self._stabilize_scalar(
             previous.right_wingtip,
-            current.right_wingtip * 0.8,
+            current.right_wingtip,
             alpha=self.config.human_stable_wingtip_alpha,
             delta_limit=self.config.stable_wingtip_delta_limit,
         )
@@ -1272,6 +1323,21 @@ class ActionCommandMapper:
             return [{**item, "repeat_count": 1} for item in raw_segments]
         return self._merge_unified_segments(raw_segments)
 
+    def _command_frame_to_unified_segment(self, command: CommandFrame, *, fps: float) -> dict[str, Any]:
+        return {
+            "look_h": command.look_h,
+            "look_v": command.look_v,
+            "look_tilt": command.look_tilt,
+            "left_h": command.left_h,
+            "left_v": command.left_v,
+            "left_wingtip": command.left_wingtip,
+            "right_h": command.right_h,
+            "right_v": command.right_v,
+            "right_wingtip": command.right_wingtip,
+            "duration": 1.0 / max(fps, 1e-6),
+            "repeat_count": 1,
+        }
+
     def _merge_unified_segments(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not items:
             return []
@@ -1397,6 +1463,7 @@ class ActionCommandMapper:
             neg_output=abs(self.config.robot_wing_root_min),
             pos_output=self.config.robot_wing_root_max,
         )
+        left_root *= 2.0
         right_root = self._scale_signed_range(
             segment["right_h"],
             neg_input=max(abs(self.config.hand_h_limit), 1e-6),
@@ -1404,6 +1471,7 @@ class ActionCommandMapper:
             neg_output=abs(self.config.robot_wing_root_min),
             pos_output=self.config.robot_wing_root_max,
         )
+        right_root *= 2.0
 
         left_mid = self._scale_signed_range(
             segment["left_v"],
@@ -1677,3 +1745,119 @@ class ActionCommandMapper:
         if pose.is_3d and pose.up_axis_3d is not None:
             return self._dot3(rel, pose.up_axis_3d) / max(pose.body_length, 1e-6)
         return (neck[1] - nose[1]) / max(pose.body_length, 1e-6)
+
+
+class _HumanExportStream:
+    def __init__(
+        self,
+        *,
+        mapper: ActionCommandMapper,
+        source_name: str,
+        source_schema: str,
+        fps: float,
+        keypoint_names: list[str] | None,
+    ):
+        self.mapper = mapper
+        self.source_name = source_name
+        self.source_schema = source_schema
+        self.fps = float(fps)
+        self.keypoint_names = keypoint_names
+        self.sequence_frames: list[dict[str, Any]] = []
+        self.command_frames: list[CommandFrame] = []
+        self.prev_pose: HumanPoseFeatures | None = None
+        self.prev_command: CommandFrame | None = None
+
+    @property
+    def step_count(self) -> int:
+        return len(self.command_frames)
+
+    def consume_frame(self, frame: dict[str, Any]) -> RobotMotionStep | None:
+        timestamp = float(frame.get("t", len(self.sequence_frames) / max(self.fps, 1e-6)))
+        keypoints = canonicalize_keypoints(
+            frame.get("keypoints", frame),
+            keypoint_names=self.keypoint_names,
+            schema=self.source_schema,
+        )
+        world_keypoints = canonicalize_keypoints(
+            frame.get("world_keypoints", frame.get("keypoints", frame)),
+            keypoint_names=self.keypoint_names,
+            schema=self.source_schema,
+        )
+        pose = self.mapper._extract_human_pose(
+            keypoints,
+            timestamp=timestamp,
+            prev_pose=self.prev_pose,
+            world_keypoints=world_keypoints,
+        )
+        command = self.mapper._human_pose_to_command(pose, self.prev_command)
+
+        stored_frame = dict(frame)
+        stored_frame["t"] = round(timestamp, 6)
+        self.sequence_frames.append(stored_frame)
+        self.command_frames.append(command)
+        self.prev_pose = pose
+        self.prev_command = command
+
+        if not self.mapper.config.preserve_frame_steps:
+            return None
+
+        segment = self.mapper._command_frame_to_unified_segment(command, fps=self.fps)
+        neck = self.mapper._segment_to_neck_command(segment)["cmd_hed"]
+        pose_payload = self.mapper._segment_to_wing_pose(segment)
+        return RobotMotionStep(
+            step_index=len(self.command_frames),
+            timestamp=round(timestamp, 6),
+            neck=neck,
+            pose=pose_payload,
+        )
+
+    def build_sequence(self) -> dict[str, Any]:
+        return {
+            "name": self.source_name,
+            "schema": self.source_schema,
+            "fps": round(self.fps, 6),
+            "frames": self.sequence_frames,
+        }
+
+    def finalize(self) -> dict[str, Any]:
+        navigation = NavigationCommand(
+            x=0.0,
+            y=0.0,
+            z=0.0,
+            speed=0.0,
+            path_type="straight",
+        )
+        segments = self.mapper._segment_frames(self.command_frames, fps=self.fps)
+        unified_segments = self.mapper._segment_frames_unified(self.command_frames, fps=self.fps)
+        channel_lines = self.mapper._segments_to_lines(segments)
+        channel_lines["wait"] = ""
+        parser_ready = "\n".join(
+            [
+                "empty",
+                channel_lines["look"] or "empty",
+                channel_lines["waveleft"] or "empty",
+                channel_lines["waveright"] or "empty",
+                channel_lines["wait"] or "empty",
+                navigation.path_type,
+            ]
+        ) + "\n"
+        return {
+            "source_name": self.source_name,
+            "source_schema": self.source_schema,
+            "fps": round(self.fps, 6),
+            "segment_duration": self.mapper.config.segment_duration,
+            "mapping_strategy": self.mapper.config.mapping_strategy,
+            "navigation_enabled": False,
+            "config": asdict(self.mapper.config),
+            "navigation": asdict(navigation),
+            "frames": [asdict(frame) for frame in self.command_frames],
+            "segments": segments,
+            "unified_segments": unified_segments,
+            "channels": channel_lines,
+            "parser_ready_text": parser_ready,
+            "robot_motion": self.mapper._build_robot_motion_export(
+                unified_segments,
+                source_name=self.source_name,
+                fps=self.fps,
+            ),
+        }

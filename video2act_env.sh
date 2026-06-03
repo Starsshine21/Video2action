@@ -3,10 +3,10 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 VIDEO2ACT_TROS_SETUP="${VIDEO2ACT_TROS_SETUP:-/opt/tros/humble/setup.bash}"
-VIDEO2ACT_ROBOT_SETUP="${VIDEO2ACT_ROBOT_SETUP:-/home/sunrise/wheeltec_tros/install/setup.bash}"
+VIDEO2ACT_ROBOT_SETUP="${VIDEO2ACT_ROBOT_SETUP:-/home/sunrise/companion_robot/install/setup.bash}"
 VIDEO2ACT_WORK_DIR="${VIDEO2ACT_WORK_DIR:-/home/sunrise/test}"
 VIDEO2ACT_DISPLAY="${VIDEO2ACT_DISPLAY:-:0.0}"
-VIDEO2ACT_MONO_LIB_DIR="${VIDEO2ACT_MONO_LIB_DIR:-/home/sunrise/wheeltec_tros/install/mono2d_body_detect/lib}"
+VIDEO2ACT_MONO_LIB_DIR="${VIDEO2ACT_MONO_LIB_DIR:-/home/sunrise/companion_robot/install/mono2d_body_detect/lib}"
 
 source_without_nounset() {
   local target="$1"

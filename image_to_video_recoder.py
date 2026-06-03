@@ -16,6 +16,23 @@ from rclpy.node import Node
 from sensor_msgs.msg import CompressedImage, Image
 
 
+def write_json_atomic(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    tmp_path.write_text(json.dumps(payload, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+    tmp_path.replace(path)
+
+
+def normalize_capture_timestamp(stamp: float, *, saved_at: float) -> tuple[float, str]:
+    try:
+        value = float(stamp)
+    except (TypeError, ValueError):
+        return saved_at, "save_time"
+    if 946684800.0 <= value <= saved_at + 86400.0:
+        return value, "ros_header"
+    return saved_at, "save_time"
+
+
 class ImageToVideoRecorder(Node):
     def __init__(
         self,
@@ -25,6 +42,7 @@ class ImageToVideoRecorder(Node):
         cleanup_delay=3.0,
         keep_images=False,
         merge_video=False,
+        recording_name=None,
     ):
         super().__init__("image_to_video_recorder")
 
@@ -40,7 +58,7 @@ class ImageToVideoRecorder(Node):
         self.subscription = None
         self.subscription_probe_timer = None
         self._unsupported_topic_logged = False
-        self.recording_name = datetime.now().strftime("recording_%Y%m%d_%H%M%S")
+        self.recording_name = str(recording_name or datetime.now().strftime("recording_%Y%m%d_%H%M%S"))
         self.session_dir = os.path.join(self.output_dir, self.recording_name)
         self.images_dir = os.path.join(self.session_dir, "frames")
         self.session_manifest_path = os.path.join(self.session_dir, "recording_session.json")
@@ -163,15 +181,29 @@ class ImageToVideoRecorder(Node):
 
     def save_frame(self, cv_image, *, stamp):
         try:
+            saved_at = time.time()
+            capture_timestamp, capture_source = normalize_capture_timestamp(stamp, saved_at=saved_at)
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
             filename = f"frame_{self.total_frames:06d}_{timestamp}.jpg"
             filepath = os.path.join(self.images_dir, filename)
 
             cv2.imwrite(filepath, cv_image, [cv2.IMWRITE_JPEG_QUALITY, 85])
+            frame_path = Path(filepath)
+            write_json_atomic(
+                frame_path.with_suffix(frame_path.suffix + ".json"),
+                {
+                    "frame_index": int(self.total_frames),
+                    "image": frame_path.name,
+                    "capture_timestamp": round(capture_timestamp, 6),
+                    "capture_timestamp_source": capture_source,
+                    "saved_at": round(saved_at, 6),
+                    "raw_ros_stamp": round(float(stamp), 6),
+                },
+            )
             self.session_image_paths.append(filepath)
             if self.first_frame_time is None:
-                self.first_frame_time = float(stamp)
-            self.last_frame_time = float(stamp)
+                self.first_frame_time = capture_timestamp
+            self.last_frame_time = capture_timestamp
 
             self.total_frames += 1
             self.saved_frames += 1
@@ -271,13 +303,14 @@ class ImageToVideoRecorder(Node):
     def cleanup_images(self):
         self.get_logger().info("Cleaning temporary frame files.")
 
-        image_files = glob.glob(os.path.join(self.images_dir, "*.jpg"))
-        if not image_files:
+        cleanup_files = glob.glob(os.path.join(self.images_dir, "*.jpg"))
+        cleanup_files.extend(glob.glob(os.path.join(self.images_dir, "*.jpg.json")))
+        if not cleanup_files:
             self.get_logger().info("No temporary frame files to clean.")
             return
 
         deleted_count = 0
-        for image_file in image_files:
+        for image_file in cleanup_files:
             try:
                 os.remove(image_file)
                 deleted_count += 1
@@ -346,6 +379,11 @@ def main(args=None):
         action="store_true",
         help="Also merge recorded frames into an mp4 after stopping. Disabled by default for lower latency.",
     )
+    parser.add_argument(
+        "--recording-name",
+        type=str,
+        help="Override the generated recording session name so external orchestrators can know the frames directory in advance.",
+    )
 
     known_args, _unknown = parser.parse_known_args()
 
@@ -358,6 +396,7 @@ def main(args=None):
         cleanup_delay=known_args.cleanup_delay,
         keep_images=known_args.keep_images,
         merge_video=known_args.merge_video,
+        recording_name=known_args.recording_name,
     )
 
     try:

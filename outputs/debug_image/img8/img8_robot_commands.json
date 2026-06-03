@@ -1,0 +1,68 @@
+{
+  "format": "soulin_robot_v2_human",
+  "source_name": "img8",
+  "mapping_strategy": "stable",
+  "command_fps": 6.0,
+  "step_interval_seconds": 0.166667,
+  "preserve_frame_steps": true,
+  "repeat_unit_seconds": 0.5,
+  "step_count": 1,
+  "neck_action": {
+    "type": "neek",
+    "priority": 50,
+    "cmd_hed_1": {
+      "angular_y": 0.0,
+      "angular_z": 88.365
+    }
+  },
+  "wing_action": {
+    "name": "actions_1",
+    "priority": 99,
+    "pose_1": {
+      "l_root": 7.482,
+      "r_root": 7.693,
+      "l_mid": -9.3,
+      "r_mid": -9.3,
+      "l_tip": 20.0,
+      "r_tip": 20.0
+    }
+  },
+  "segments": [
+    {
+      "look_h": -0.8177,
+      "look_v": 0.0,
+      "look_tilt": 0.0,
+      "left_h": 30.608,
+      "left_v": -60.0,
+      "left_wingtip": 40.0,
+      "right_h": 31.4729,
+      "right_v": -60.0,
+      "right_wingtip": 40.0,
+      "duration": 0.16666666666666666,
+      "repeat_count": 1
+    }
+  ],
+  "steps": [
+    {
+      "step_index": 1,
+      "segment_index": 1,
+      "segment_repeat_index": 1,
+      "neck": {
+        "type": "neek",
+        "priority": 50,
+        "cmd_hed": {
+          "angular_y": 0.0,
+          "angular_z": 88.365
+        }
+      },
+      "pose": {
+        "l_root": 7.482,
+        "r_root": 7.693,
+        "l_mid": -9.3,
+        "r_mid": -9.3,
+        "l_tip": 20.0,
+        "r_tip": 20.0
+      }
+    }
+  ]
+}

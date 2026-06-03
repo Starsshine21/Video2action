@@ -1,0 +1,237 @@
+{
+  "source_name": "img9",
+  "source_schema": "human_mediapipe",
+  "fps": 6.0,
+  "segment_duration": 0.2,
+  "mapping_strategy": "stable",
+  "navigation_enabled": false,
+  "config": {
+    "mapping_strategy": "stable",
+    "emit_navigation": false,
+    "segment_duration": 0.2,
+    "preserve_frame_steps": true,
+    "navigation_distance_per_body_length": 0.85,
+    "navigation_max_distance": 4.0,
+    "navigation_speed_gain": 0.18,
+    "navigation_min_speed": 0.35,
+    "navigation_max_speed": 1.5,
+    "navigation_deadzone_body_lengths": 0.35,
+    "look_h_limit": 45.0,
+    "look_v_limit": 30.0,
+    "look_tilt_limit": 45.0,
+    "hand_h_limit": 90.0,
+    "hand_v_min": -60.0,
+    "hand_v_max": 80.0,
+    "wingtip_limit": 40.0,
+    "hand_horizontal_gain": 140.0,
+    "hand_vertical_gain": 220.0,
+    "animal_raise_above_shoulder_bonus": 38.0,
+    "animal_raise_above_shoulder_gain": 260.0,
+    "wingtip_gain": 1.2,
+    "human_hand_v_offset": 28.0,
+    "human_hand_v_gain": 240.0,
+    "human_head_lift_neutral": 0.25,
+    "human_forearm_lift_gain": 180.0,
+    "fore_asym_tilt_gain": 10.0,
+    "merge_h_threshold": 6.0,
+    "merge_v_threshold": 6.0,
+    "merge_tilt_threshold": 5.0,
+    "merge_wingtip_threshold": 5.0,
+    "stable_look_alpha": 0.3,
+    "stable_hand_alpha": 0.38,
+    "stable_wingtip_alpha": 0.32,
+    "stable_animal_adaptive_alpha": true,
+    "stable_animal_look_alpha_min": 0.16,
+    "stable_animal_hand_alpha_min": 0.18,
+    "stable_animal_wingtip_alpha_min": 0.16,
+    "stable_animal_look_delta_ref": 18.0,
+    "stable_animal_hand_delta_ref": 28.0,
+    "stable_animal_wingtip_delta_ref": 16.0,
+    "human_stable_look_alpha": 0.9,
+    "human_stable_hand_alpha": 0.9,
+    "human_stable_wingtip_alpha": 0.9,
+    "stable_look_delta_limit": 8.0,
+    "stable_hand_delta_limit": 18.0,
+    "stable_wingtip_delta_limit": 12.0,
+    "human_expressive_look_h_gain": 1.35,
+    "human_look_v_deadzone": 0.02,
+    "human_expressive_look_v_offset": 0.0,
+    "human_expressive_look_v_deadzone": 0.01,
+    "human_expressive_look_v_gain": 160.0,
+    "human_expressive_look_tilt_gain": 1.2,
+    "human_expressive_look_tilt_asym_gain": 10.0,
+    "human_expressive_hand_h_gain": 175.0,
+    "human_expressive_hand_v_offset": 38.0,
+    "human_expressive_hand_v_gain": 280.0,
+    "human_expressive_forearm_lift_gain": 220.0,
+    "human_expressive_wingtip_gain": 1.6,
+    "playful_head_yaw_gain": 0.55,
+    "playful_head_gait_lift_gain": 18.0,
+    "playful_head_asym_gain": 14.0,
+    "playful_hand_forward_gain": 0.45,
+    "playful_hand_lift_gain": 0.55,
+    "playful_hand_activity_gain": 20.0,
+    "playful_hand_asym_gain": 26.0,
+    "playful_wingtip_activity_gain": 12.0,
+    "playful_wingtip_asym_gain": 8.0,
+    "robot_neck_priority": 50,
+    "robot_wing_priority": 99,
+    "robot_neck_y_min": -30.0,
+    "robot_neck_y_max": 60.0,
+    "robot_neck_z_min": 0.0,
+    "robot_neck_z_max": 180.0,
+    "robot_neck_z_zero": 90.0,
+    "robot_neck_y_gain": 2.0,
+    "robot_neck_z_gain": 2.0,
+    "robot_wing_root_min": -11.0,
+    "robot_wing_root_max": 11.0,
+    "robot_wing_mid_min": -9.3,
+    "robot_wing_mid_max": 17.0,
+    "robot_wing_tip_min": -19.5,
+    "robot_wing_tip_max": 20.0,
+    "robot_repeat_unit_seconds": 0.5
+  },
+  "navigation": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "speed": 0.0,
+    "path_type": "straight"
+  },
+  "frames": [
+    {
+      "t": 0.0,
+      "look_h": -0.6973,
+      "look_v": 0.0,
+      "look_tilt": 0.0,
+      "left_h": 54.1978,
+      "left_v": 80.0,
+      "left_wingtip": 40.0,
+      "right_h": 37.931,
+      "right_v": 80.0,
+      "right_wingtip": 40.0
+    }
+  ],
+  "segments": {
+    "look": [
+      {
+        "command": "look",
+        "h": -0.6973,
+        "v": 0.0,
+        "tilt": 0.0,
+        "duration": 0.16666666666666666,
+        "text": "look:-0.7:0.0:0.0:0.17"
+      }
+    ],
+    "waveleft": [
+      {
+        "command": "waveleft",
+        "h": 54.1978,
+        "v": 80.0,
+        "wingtip": 40.0,
+        "duration": 0.16666666666666666,
+        "text": "waveleft:54.2:80.0:40.0:0.17"
+      }
+    ],
+    "waveright": [
+      {
+        "command": "waveright",
+        "h": 37.931,
+        "v": 80.0,
+        "wingtip": 40.0,
+        "duration": 0.16666666666666666,
+        "text": "waveright:37.9:80.0:40.0:0.17"
+      }
+    ]
+  },
+  "unified_segments": [
+    {
+      "look_h": -0.6973,
+      "look_v": 0.0,
+      "look_tilt": 0.0,
+      "left_h": 54.1978,
+      "left_v": 80.0,
+      "left_wingtip": 40.0,
+      "right_h": 37.931,
+      "right_v": 80.0,
+      "right_wingtip": 40.0,
+      "duration": 0.16666666666666666,
+      "repeat_count": 1
+    }
+  ],
+  "channels": {
+    "look": "look:-0.7:0.0:0.0:0.17",
+    "waveleft": "waveleft:54.2:80.0:40.0:0.17",
+    "waveright": "waveright:37.9:80.0:40.0:0.17",
+    "wait": ""
+  },
+  "parser_ready_text": "empty\nlook:-0.7:0.0:0.0:0.17\nwaveleft:54.2:80.0:40.0:0.17\nwaveright:37.9:80.0:40.0:0.17\nempty\nstraight\n",
+  "robot_motion": {
+    "format": "soulin_robot_v2_human",
+    "source_name": "img9",
+    "mapping_strategy": "stable",
+    "command_fps": 6.0,
+    "step_interval_seconds": 0.166667,
+    "preserve_frame_steps": true,
+    "repeat_unit_seconds": 0.5,
+    "step_count": 1,
+    "neck_action": {
+      "type": "neek",
+      "priority": 50,
+      "cmd_hed_1": {
+        "angular_y": 0.0,
+        "angular_z": 88.605
+      }
+    },
+    "wing_action": {
+      "name": "actions_1",
+      "priority": 99,
+      "pose_1": {
+        "l_root": 11.0,
+        "r_root": 9.272,
+        "l_mid": 17.0,
+        "r_mid": 17.0,
+        "l_tip": 20.0,
+        "r_tip": 20.0
+      }
+    },
+    "segments": [
+      {
+        "look_h": -0.6973,
+        "look_v": 0.0,
+        "look_tilt": 0.0,
+        "left_h": 54.1978,
+        "left_v": 80.0,
+        "left_wingtip": 40.0,
+        "right_h": 37.931,
+        "right_v": 80.0,
+        "right_wingtip": 40.0,
+        "duration": 0.16666666666666666,
+        "repeat_count": 1
+      }
+    ],
+    "steps": [
+      {
+        "step_index": 1,
+        "segment_index": 1,
+        "segment_repeat_index": 1,
+        "neck": {
+          "type": "neek",
+          "priority": 50,
+          "cmd_hed": {
+            "angular_y": 0.0,
+            "angular_z": 88.605
+          }
+        },
+        "pose": {
+          "l_root": 11.0,
+          "r_root": 9.272,
+          "l_mid": 17.0,
+          "r_mid": 17.0,
+          "l_tip": 20.0,
+          "r_tip": 20.0
+        }
+      }
+    ]
+  }
+}

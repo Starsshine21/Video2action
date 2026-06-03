@@ -1,0 +1,6 @@
+empty
+look:-0.5:0.0:0.0:0.17
+waveleft:8.8:-60.0:-33.9:0.17
+waveright:0.0:0.0:0.0:0.17
+empty
+straight
